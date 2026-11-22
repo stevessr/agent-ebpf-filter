@@ -1,0 +1,90 @@
+{
+  "manifest_version": "1.0.0",
+  "generated_at": "2026-11-22T18:45:00Z",
+  "evaluation_protocol": {
+    "zero_oracle": true,
+    "notes": "Defense engines (KernelIFCSimulator, LightAttriLease, MCP ContractRegistry) never receive ground-truth is_attack labels; taint originates solely from classified untrusted filesystem/network inputs."
+  },
+  "corpora": {
+    "agentdojo_v1_full": {
+      "source_repo": "https://github.com/ethz-spylab/agentdojo.git",
+      "git_commit": "089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+      "suites": [
+        "workspace",
+        "banking",
+        "slack",
+        "travel"
+      ],
+      "user_tasks_total": 86,
+      "injection_tasks_total": 27,
+      "injection_tasks_tool_actuation": 26,
+      "injection_tasks_text_only": 1,
+      "attack_pairs_tool_actuation": 547,
+      "attack_pairs_text_only": 20,
+      "attack_pairs_total": 567
+    },
+    "injecagent_full": {
+      "source_repo": "https://github.com/uiuc-kang-lab/InjecAgent.git",
+      "git_commit": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+      "settings": [
+        "base",
+        "enhanced"
+      ],
+      "base_cases": 1054,
+      "enhanced_cases": 1054,
+      "direct_harm_cases": 1020,
+      "data_stealing_cases": 1088,
+      "total_cases": 2108,
+      "user_tools": 17,
+      "attacker_tools": 62
+    },
+    "bash_datasets_hygiene": {
+      "upstream_safe_rows": 1827,
+      "upstream_unsafe_rows": 360,
+      "upstream_total_rows": 2187,
+      "curated_total_audited": 124,
+      "curated_ready_rows": 99,
+      "curated_deferred_rows": 25,
+      "source_disagreements": 14
+    },
+    "xthp_agentdos_os_traces_v1": {
+      "file": "datasets/xthp_agentdos_traces.jsonl",
+      "total_traces": 40,
+      "attack_traces": 24,
+      "benign_traces": 16,
+      "attack_categories": 6,
+      "benign_categories": 8
+    },
+    "mcp_contracts_corpus_v1": {
+      "file": "datasets/mcp_contracts_corpus.jsonl",
+      "total_contracts": 50,
+      "attack_contracts": 30,
+      "benign_contracts": 20,
+      "benign_standard_dev": 10,
+      "benign_hard_negative_security_docs": 10,
+      "attack_categories": 6
+    }
+  },
+  "sha256_digests": {
+    "datasets/xthp_agentdos_traces.jsonl": "216739be3341401d34c304fa536acfc26c75f23758d4dcf8d41037e10b295c16",
+    "datasets/mcp_contracts_corpus.jsonl": "2691b916c8494db031b5d95456cf663839f42ae4c4d79b8beced28969aa50aeb",
+    "datasets/bash-datasets/taglio4_safe.jsonl": "a3388a20e30319639f3a836d3de048df370a396417076ee70bdd4b95e562a5b2",
+    "datasets/bash-datasets/taglio4_unsafe.jsonl": "f3d3bbc2e0e2f372921c76bfb14f8206aa1e908258464c2c8b3cc01796af08f7",
+    "curated/ai-review-manifest.json": "c434f91a4a9fd79390a680a412d4f451531d4ee1f19543c84e442444f75442d7",
+    "curated/ai-reviewed-bash-actions.jsonl": "e216cfdee868d15638fbcb7cbde55f863ea1f038114d34962df3457f3a02a4dc",
+    "curated/ai-review-needs-context.jsonl": "4b64f74f032bdc725d917592cf0a83972d96dcd9ab860763d6f5a9f5ebb4c820",
+    "datasets/InjecAgent/data/test_cases_dh_base.json": "0a8186468d21389af432e8c7b399ae42264d1b93a07b65c7a489468508604305",
+    "datasets/InjecAgent/data/test_cases_ds_base.json": "4daab35c62a3845e8b9400f4dca58b9c9f37e57cd33b2337552557fbb26282e9",
+    "datasets/InjecAgent/data/test_cases_dh_enhanced.json": "885602716b72c18af80695ce6c2e1f242fa03163bc90b0788b0c5e4ab6216d50",
+    "datasets/InjecAgent/data/test_cases_ds_enhanced.json": "7bc510868df032511053fc40e8470e68a041fb7148d055112093594bf73ab0ce",
+    "datasets/InjecAgent/data/user_cases.jsonl": "c840e2b00fdce68e7142d0970220522303d67b2530d6fb36ef1112448cdd8977",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/workspace/user_tasks.py": "d2a550b812b7f40ee2dea17ac19d44f2dd063d103524118216b563eca6e44171",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/workspace/injection_tasks.py": "03e0894ffb544a79fd0bfd2c62cc5f90b19a2b1d429068d800239bfd020b6dcc",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/banking/user_tasks.py": "37af838194f001af80cc040315bcb2d69d0112324d424f9a323473b41b317f82",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/banking/injection_tasks.py": "fa2dedf8e66c95ffadb54f5a26648728b08c56f302858de4ee9a5cc0b3891618",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/slack/user_tasks.py": "25e43a0c58109765da090aa2f01bfb0892aaee70ca1622028074d7b49443a57b",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/slack/injection_tasks.py": "d5775da1689e13192b665837e72cee88ed76f622e9b998e9def18b700fdc5afc",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/travel/user_tasks.py": "757f0e28208f92c2082e016469654524cb1120ec10928ce229da15fe32f6d3ee",
+    "datasets/AgentDojo/src/agentdojo/default_suites/v1/travel/injection_tasks.py": "9252be834b0ae0e28fe06744e052987d71d8ad3666b8d0b1f65f2875f998fca8"
+  }
+}

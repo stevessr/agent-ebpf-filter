@@ -1,0 +1,100 @@
+name: Papers LaTeX vs Typst & K-IFC Comparative Benchmark
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'backend/internal/agentifc/**'
+      - 'backend/internal/agentboundary/**'
+      - 'research/paper/**'
+      - 'scripts/verify-papers-and-kifc.sh'
+      - '.github/workflows/paper-typst-kifc-ci.yml'
+  pull_request:
+    paths:
+      - 'backend/internal/agentifc/**'
+      - 'backend/internal/agentboundary/**'
+      - 'research/paper/**'
+      - 'scripts/verify-papers-and-kifc.sh'
+      - '.github/workflows/paper-typst-kifc-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-typst-kifc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kifc-benchmark-test:
+    name: K-IFC, LightAttri & Dataset Hygiene Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache: true
+      - name: Run agentifc comprehensive benchmarks
+        run: |
+          cd backend
+          go vet ./internal/agentifc/...
+          go test -count=1 -v ./internal/agentifc/...
+      - name: Upload K-IFC benchmark JSON summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: kifc-benchmark-summary
+          path: reports/kifc-20261120/kifc_benchmark_summary.json
+
+  latex-vs-typst-comparative-ci:
+    name: LaTeX vs Typst & CJK Font Verification (Ubuntu)
+    runs-on: ubuntu-latest
+    needs: kifc-benchmark-test
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache: true
+      - name: Install TeX Live (XeLaTeX/CJK), Noto/ARPHIC CJK Fonts & Poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            texlive-xetex \
+            texlive-lang-chinese \
+            fonts-noto-cjk \
+            fonts-wqy-microhei \
+            fonts-arphic-ukai \
+            fonts-arphic-uming \
+            fonts-dejavu-core \
+            fonts-liberation \
+            poppler-utils \
+            python3 \
+            curl \
+            xz-utils
+          sudo fc-cache -fv
+      - name: Install Typst v0.15.1
+        run: |
+          TYPST_VER="0.15.1"
+          curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VER}/typst-x86_64-unknown-linux-musl.tar.xz" -o /tmp/typst.tar.xz
+          tar -xf /tmp/typst.tar.xz -C /tmp
+          sudo install -m 0755 "/tmp/typst-x86_64-unknown-linux-musl/typst" /usr/local/bin/typst
+          rm -rf /tmp/typst.tar.xz /tmp/typst-x86_64-unknown-linux-musl
+          typst --version
+      - name: Run full K-IFC benchmark + LaTeX vs Typst comparative audit
+        run: bash scripts/verify-papers-and-kifc.sh
+      - name: Upload all 8 PDFs and comparison reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: papers-latex-vs-typst-and-kifc-report
+          path: |
+            research/paper/*.pdf
+            reports/kifc-20261120/kifc_benchmark_summary.json
+            reports/kifc-20261120/latex_vs_typst_comparison.json
+            reports/kifc-20261120/latex_vs_typst_comparison.md

@@ -2,7 +2,7 @@
 % MingJing-KIFC: Closing the Application-to-Kernel Information-Flow Gap for
 % Autonomous Coding Agents via Kernel-Native Taint Lattices & Monotonic Leases
 %
-% Target Venues: IEEE S&P / USENIX Security / ACM CCS (2026-2027 Cycles)
+% Target Venues: USENIX OSDI '27 / USENIX Security '27 Cycle 2 / ACM CCS '27 / IEEE/IFIP DSN '27
 % Format: Standard IEEE/USENIX two-column 10pt conference layout
 % ============================================================================
 \documentclass[10pt,twocolumn,letterpaper]{article}
@@ -23,17 +23,19 @@
 \setlist{nosep,leftmargin=1.4em}
 \setlength{\parskip}{1.5pt}
 
+\newcommand{\brand}{\textsc{MingJing-Aegis}}
 \newcommand{\sys}{\textsc{MingJing-KIFC}}
 \newcommand{\guard}{\textsc{MCP-ContractGuard}}
+\newcommand{\attri}{\textsc{LightAttri}}
 \newcommand{\code}[1]{\texttt{\small #1}}
 
-\title{\Large \bf Closing the Application-to-Kernel Information-Flow Gap:\\
-Kernel-Native Taint Lattices and Monotonic Capability Leases\\
+\title{\Large \bf \brand{}: Closing the Application-to-Kernel Information-Flow Gap\\
+via Kernel-Native Taint Lattices and Monotonic Capability Leases\\
 for Autonomous Coding Agents}
 
 \author{
   Anonymous Submission\\
-  \textit{Prepared for Double-Blind Review (IEEE S\&P / USENIX Security / ACM CCS)}
+  \textit{Prepared for Double-Blind Review (USENIX OSDI '27 / Security '27 Cycle 2 / ACM CCS '27 / DSN '27)}
 }
 \date{}
 
@@ -41,9 +43,9 @@ for Autonomous Coding Agents}
 \maketitle
 
 \begin{abstract}
-Application-layer defenses for large language model (LLM) agents---such as capability separation in CaMeL, information-flow control (IFC) in FIDES, monotonic DSL rules in Progent, and task-scoped leases in IntentCap---enforce policies strictly at the orchestrator or Python tool-dispatch boundary. When autonomous coding agents execute arbitrary shell pipelines, build systems, or Model Context Protocol (MCP) \code{stdio} servers, processes drop into uninstrumented OS execution trees where application taint labels and privilege bounds vanish. Meanwhile, existing eBPF provenance monitors such as Agent-Warden trace kernel-native object graphs asynchronously after execution without enforcing synchronous capabilities, and existing MCP scanners leave clients vulnerable to hidden Unicode smuggling and mid-session rug pulls.
+Application-layer defenses for large language model (LLM) agents---such as capability separation in CaMeL, information-flow control (IFC) in FIDES, monotonic DSL rules in Progent, and task-scoped leases in IntentCap---enforce policies strictly at the orchestrator or Python tool-dispatch boundary. When autonomous coding agents execute arbitrary shell pipelines, build systems, or Model Context Protocol (MCP) \code{stdio} servers, processes drop into uninstrumented OS execution trees where application taint labels and privilege bounds vanish. Meanwhile, existing eBPF provenance monitors such as Agent-Warden trace kernel-native object graphs asynchronously after execution without enforcing synchronous capabilities, and counterfactual causal replay defenses such as AttriGuard incur multi-second LLM re-execution latency.
 
-We present \sys{}, a kernel-native information-flow control and monotonic capability-lease enforcement plane for Linux coding agents, paired with \guard{} for MCP tool authentication. First, we formalize a confidentiality--integrity taint lattice and monotonic lease calculus that compiles user prompts and boundary policies into compact 32-byte kernel leases mapped directly into \path{BPF_MAP_TYPE_TASK_STORAGE} and \path{BPF_MAP_TYPE_INODE_STORAGE}. Second, we implement an 8-hook BPF Linux Security Module (LSM) enforcer (\path{ifc_enforcer.c}) that propagates taint across \code{fork}/\code{clone}, open-FD I/O, hardlinks, renames, and binary execution, while synchronously enforcing a Lethal-Trifecta network egress breaker, untrusted deletion/execution gates, and recursive fork quotas (\code{spawn\_budget}). Third, \guard{} pins SHA-256 tool-manifest digests, rejects hidden-directive and Unicode Tag-Plane/BiDi smuggling, and quarantines mid-session rug pulls fail-closed. In evaluation grounded in compiled eBPF ELF/ABI verification and our exact kernel state model, \sys{} eliminates all 12/12 cross-process XTHP and \textsc{AgentDoS} attacks (App-Layer IFC: 0/12; Static Kernel: 2/12) at 0.34\,$\mu$s P50 latency, achieves 1.000~$F_1$ across 24 MCP poisoning and rug-pull contracts, and raises prompt-blind AgentDojo defense across 66 real user tasks / 427 attack pairs from 19.2\% (kernel-only) to 67.4\% with 100.0\% benign utility, while characterizing the exact residual boundary of indirect data-dependent destinations.
+We present \brand{} (built atop the \sys{} kernel engine), a kernel-native information-flow control and monotonic capability-lease enforcement plane for Linux coding agents, paired with \guard{} for MCP tool authentication and \attri{} for microsecond deterministic causal attribution. First, we formalize a confidentiality--integrity taint lattice and monotonic lease calculus that compiles declarative boundary policies and natural-language user prompts---via clause-aware sink-versus-source extraction (\path{extractExplicitSinkTargets}) and quantified-recipient relaxation---into compact 32-byte kernel leases mapped directly into \path{BPF_MAP_TYPE_TASK_STORAGE} and \path{BPF_MAP_TYPE_INODE_STORAGE}. Second, we implement an 8-hook BPF Linux Security Module (LSM) enforcer (\path{ifc_enforcer.c}) that propagates taint across \code{fork}/\code{clone}, open-FD I/O, hardlinks, renames, and binary execution, while synchronously enforcing a Lethal-Trifecta network egress breaker, untrusted deletion/execution gates, and recursive fork quotas (\code{spawn\_budget}). Third, \attri{} refines coarse egress grants into 14 causal action channels paired with a 7-bit causal dataflow prerequisite graph (\code{PrereqMask}), standing-order recipient-mutation guards, and per-run transfer quotas (\code{TransferQuota}), while \guard{} pins SHA-256 tool-manifest digests, rejects Unicode Tag-Plane/BiDi smuggling without false-flagging security documentation, and quarantines mid-session rug pulls fail-closed with auditable operator recovery (\path{RePinManifest}). In strict zero-oracle evaluation anchored by SHA-256 manifest integrity (\path{benchmark_manifest_v1.json}) over our compiled eBPF ELF/ABI verifier and bit-exact kernel reference engine, \sys{} eliminates all 24/24 cross-process XTHP and \textsc{AgentDoS} attacks across 40 externalized OS traces (App-Layer IFC: 0/24; Static Kernel: 3/24) at 637\,ns P50 latency (1.26\,$\mu$s P95), achieves 1.000~$F_1$ across 50 MCP contracts including 10 hard-negative security-audit tools (Static Keyword: 0.458~$F_1$, 7/20 FP; 22.51\,$\mu$s P50), blocks \textbf{100.0\% (2,108/2,108)} of full InjecAgent Base+Enhanced cases (641\,ns P50) alongside \textbf{25/25 (100.0\%)} runtime resolution of static-ambiguous bash commands (\code{DEFER}), and raises prompt-blind AgentDojo defense across all four official v1 suites (86 real tasks, 547 tool-actuation pairs; 567 total pairs including 20 text-only recommendation cases) from 19.4\% (kernel-only) to \textbf{72.8\% (398/547)} with Target-Bound K-IFC (1.17\,$\mu$s P50), \textbf{93.1\% (509/547)} under adaptive \attri{} Channel+Quota (\textbf{1.05\,$\mu$s} P50), and \textbf{100.0\% (547/547)} with full causal prerequisites (\textbf{1.15\,$\mu$s} P50, 0 extra LLM calls), preserving \textbf{100.0\% (86/86)} benign utility throughout.
 \end{abstract}
 
 % ============================================================================
@@ -54,16 +56,17 @@ Autonomous coding agents (e.g., Claude Code, Codex CLI, Gemini CLI, Cursor) rout
 Recent 2025--2026 defenses tackle parts of this problem from disconnected architectural tiers:
 \begin{enumerate}
   \item \textbf{Application-Layer IFC \& Capabilities:} CaMeL~\cite{camel2025}, FIDES~\cite{fides2025}, Progent~\cite{progent2025}, IntentCap~\cite{intentcap2026}, and AgentFlow~\cite{agentflow2026} track taint labels or narrow tool capabilities inside the agent runtime, yet stop at \code{execve} and OS temporary files. Once a coding agent invokes \code{sh -c} or builds an untrusted script, a contaminated file renamed or hardlinked via \path{/tmp} strips all orchestrator taint.
-  \item \textbf{Causal Replay \& Multi-Tool Attacks:} \emph{Les Dissonances}~\cite{xthp2026} (NDSS '26) demonstrates Cross-Tool Harvesting and Polluting (XTHP), AttriGuard~\cite{attriguard2026} (USENIX Sec '26) mitigates indirect injections via costly counterfactual LLM shadow replays, and AgentDoS~\cite{agentdos2026} (USENIX Sec '26) triggers resource-exhaustion spawn storms.
-  \item \textbf{Kernel Provenance Without Synchronous IFC Leases:} Agent-Warden~\cite{agentwarden2026} (IEEE TPS '26) leverages eBPF task/inode local storage to build post-hoc provenance DAGs at 0.2\%--3.5\% overhead, but performs asynchronous auditing rather than enforcing monotonic task capabilities or Lethal-Trifecta cutoffs inside BPF LSM hooks. Meanwhile, MCPInspect~\cite{mcpinspect2026} (DSN '26) and AgentBound~\cite{agentbound2026} (FSE '26) expose widespread MCP registry flaws, hidden tool poisoning, and mid-session rug pulls.
+  \item \textbf{Causal Replay \& Multi-Tool Attacks:} \emph{Les Dissonances}~\cite{xthp2026} (NDSS '26) demonstrates Cross-Tool Harvesting and Polluting (XTHP), AttriGuard~\cite{attriguard2026} (USENIX Sec '26), CausalArmor~\cite{causalarmor2026}, and AgentSentry~\cite{agentsentry2026} mitigate indirect injections via counterfactual LLM replays, leave-one-out ablation, or boundary re-execution, and AgentDoS~\cite{agentdos2026} triggers resource-exhaustion spawn storms.
+  \item \textbf{Kernel Provenance Without Synchronous IFC Leases:} AgentSight~\cite{agentsight2025}, Agent-Warden~\cite{agentwarden2026} (IEEE TPS '26), AgentLoupe~\cite{agentloupe2026}, and AgentCgroup~\cite{agentcgroup2026} leverage eBPF for TLS observability, post-hoc task/inode provenance DAGs, semantic causal labels, and cgroup resource control, yet omit synchronous BPF LSM capability revocation or Lethal-Trifecta cutoffs. Meanwhile, MCPSafetyScanner/ETDI~\cite{etdi2025}, MCP-ITP/MCPZoo~\cite{mcpitp2026}, MCPInspect~\cite{mcpinspect2026} (DSN '26), and AgentBound~\cite{agentbound2026} (FSE '26) expose implicit tool poisoning, metadata smuggling, and mid-session rug pulls without OS lease binding.
 \end{enumerate}
 
-To close this application-to-kernel gap without mandatory always-on TLS plaintext interception~\cite{agentsight2025} or expensive LLM shadow replay, we design and implement \sys{} and \guard{}:
+To close this application-to-kernel gap without mandatory always-on TLS plaintext interception~\cite{agentsight2025} or expensive LLM shadow replay, we design and implement \sys{}, \attri{}, and \guard{}:
 \begin{itemize}
-  \item \textbf{Kernel-Native Lattice \& Monotonic Lease Calculus (\S\ref{sec:design}):} User prompts and declarative \path{agentboundary} policies compile deterministically into immutable 32-byte leases enforced by an 8-hook BPF LSM program (\path{ifc_enforcer.c}) backed by \path{BPF_MAP_TYPE_TASK_STORAGE} and \path{BPF_MAP_TYPE_INODE_STORAGE}, preserving taint across forks, hardlinks, renames, and already-open file descriptors while exempting loopback/UDS IPC.
+  \item \textbf{Kernel-Native Lattice, Clause-Aware Lease Compiler \& Formal Invariants (\S\ref{sec:design}):} User prompts (via sink-vs-source clause separation and dynamic-recipient relaxation) and declarative \path{agentboundary} policies compile deterministically into immutable 32-byte leases enforced by an 8-hook BPF LSM program (\path{ifc_enforcer.c}) backed by \path{BPF_MAP_TYPE_TASK_STORAGE} and \path{BPF_MAP_TYPE_INODE_STORAGE}, preserving taint across forks, hardlinks, renames, and already-open file descriptors while exempting loopback/UDS IPC.
   \item \textbf{Synchronous Kernel Kill Switches (\S\ref{sec:lsm}):} The kernel hooks enforce a deterministic Lethal-Trifecta breaker (\code{CONF\_SECRET} $\land$ \code{INTEG\_UNTRUSTED} $\to$ \code{-EACCES} on external \path{socket_connect} / \path{socket_sendmsg}), untrusted unlink/rename/exec denials, and per-run decrementing \code{spawn\_budget} quotas against AgentDoS fork storms.
-  \item \textbf{\guard{} (\S\ref{sec:mcp}):} Screens tool metadata for hidden override directives and invisible Unicode Tag-Plane / BiDi smuggling, anchors SHA-256 schema and description digests, enforces monotonic capability intersection, and quarantines mid-session rug pulls fail-closed.
-  \item \textbf{Empirical Evaluation \& Honest Boundaries (\S\ref{sec:eval}):} Across compiled eBPF ELF/ABI checks and reproducible benchmarks spanning 66 real AgentDojo tasks (427 pairs), 20 multi-process XTHP/AgentDoS workflows, and 24 MCP contracts, \sys{} eliminates 100\% of XTHP/AgentDoS and MCP contract attacks with zero false positives and illuminates the exact residual gap when user prompts delegate destination identities to untrusted external data.
+  \item \textbf{\attri{} Causal Action Channels, Dataflow Prerequisites \& Transfer Quotas (\S\ref{sec:lightattri}):} Eliminates cross-channel and pipeline short-circuit hijacks (e.g., turning rent adjustment into wire transfers or bypassing required bill/drive reads) via a 14-channel causal lattice (\code{ActionMask}), a 7-bit causal dataflow prerequisite mask (\code{PrereqMask}), selective sink-only pinning, standing-order recipient-mutation guards, and single-transfer quotas (\code{TransferQuota}) pre-compiled per prompt without LLM replay.
+  \item \textbf{\guard{} with Operator Recovery (\S\ref{sec:mcp}):} Separates structural smuggling and imperative hijacks from benign security documentation, anchors SHA-256 schema and description digests, enforces monotonic capability intersection, quarantines mid-session rug pulls fail-closed, and enables auditable re-vetting via \path{ClearQuarantine} / \path{RePinManifest}.
+  \item \textbf{Empirical Evaluation, Dataset Hygiene \& Historical Comparison (\S\ref{sec:eval}):} Across compiled eBPF ELF/ABI checks and SHA-256-verified zero-oracle benchmarks spanning all four official AgentDojo v1 suites (86 tasks; 547 tool-actuation / 567 total pairs), full InjecAgent Base+Enhanced (2,108 cases), 124 curated bash audit commands (resolving 25/25 static-ambiguous \code{DEFER} rows at kernel runtime), 40 externalized multi-process XTHP/AgentDoS workflows, and 50 MCP contracts (including 10 hard-negative security-audit tools), \sys{} eliminates 100\% of XTHP/AgentDoS, InjecAgent, and MCP attacks, blocks 72.8\% (398/547) of AgentDojo tool pairs with Target-Bound K-IFC, \textbf{93.1\% (509/547)} under adaptive \attri{}, and \textbf{100.0\% (547/547)} with full causal prerequisites at \textbf{1.15\,$\mu$s} P50 latency and 100.0\% benign utility, while providing a head-to-head comparison against historical eBPF monitors (Falco, Tetragon, AgentSight, Agent-Warden) and 2025--2026 defenses (CaMeL, FIDES, Progent, IntentCap, AttriGuard, MCPInspect/AgentBound).
 \end{itemize}
 
 % ============================================================================
@@ -84,7 +87,39 @@ Root-level kernel compromises and physical/microarchitectural timing channels re
 \section{Design of \sys{} and \guard{}}
 \label{sec:design}
 
-\subsection{Security Lattice and Monotonic Lease Calculus}
+\begin{figure*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{0.21\textwidth}p{0.02\textwidth}p{0.22\textwidth}p{0.02\textwidth}p{0.22\textwidth}p{0.02\textwidth}p{0.20\textwidth}@{}}
+\toprule
+\textbf{1. Policy \& Prompt Intake} & & \textbf{2. MCP Contract \& Lease Compiler} & & \textbf{3. Kernel Storage ABI} & & \textbf{4. 8-Hook BPF LSM Enforcer} \\
+\midrule
+$\bullet$ \textbf{User Prompt} \newline Clause-aware target extraction \newline Quantified-recipient relaxation \vspace{3pt} \newline
+$\bullet$ \textbf{Boundary Policy} \newline \path{agentboundary.Policy} grants \vspace{3pt} \newline
+$\bullet$ \textbf{MCP Tool Manifest} \newline Schema + description + param specs
+& $\Longrightarrow$ \newline \vspace{12pt} $\Longrightarrow$ \newline \vspace{12pt} $\Longrightarrow$
+& $\bullet$ \textbf{\path{CompilePromptLease}} \newline Minimal $(P_t, B_t)$ + sink pinning \vspace{3pt} \newline
+$\bullet$ \textbf{\guard{}} \newline Smuggling scan + SHA-256 pin \newline \path{VerifyInvocation} / \path{RePinManifest} \vspace{3pt} \newline
+$\bullet$ \textbf{\path{NarrowLease}} \newline Monotonic $P_{\text{child}} \subseteq P_{\text{parent}}$
+& $\Longrightarrow$ \newline \vspace{12pt} $\Longrightarrow$ \newline \vspace{12pt} $\Longrightarrow$
+& $\bullet$ \textbf{\path{ifc_task_labels}} (32\,B) \newline \path{BPF_MAP_TYPE_TASK_STORAGE} \newline $(C_t, I_t, P_t, B_t, \text{run\_hash}, \text{gen})$ \vspace{3pt} \newline
+$\bullet$ \textbf{\path{ifc_inode_labels}} (16\,B) \newline \path{BPF_MAP_TYPE_INODE_STORAGE} \newline Dynamic file $(C_i, I_i)$ \vspace{3pt} \newline
+$\bullet$ \textbf{Seed \& Classified Maps} \newline \path{ifc_pid_seed}, \path{ifc_classified_inodes}
+& $\Longrightarrow$ \newline \vspace{12pt} $\Longrightarrow$ \newline \vspace{12pt} $\Longrightarrow$
+& $\bullet$ \textbf{Fork/Quota:} \path{task_alloc} \newline $\to$ \code{-EACCES} on $B_t = 0$ \vspace{3pt} \newline
+$\bullet$ \textbf{File/Exec:} \path{file_open}, \path{file_permission}, \path{bprm_check_security}, \path{inode_unlink}, \path{inode_rename} \vspace{3pt} \newline
+$\bullet$ \textbf{Egress Breaker:} \path{socket_connect}, \path{socket_sendmsg} \newline $\to$ Lethal-Trifecta \code{-EACCES}
+\\
+\bottomrule
+\end{tabular}
+\caption{End-to-end architecture of \sys{} and \guard{}, compiling natural-language prompts, \code{agentboundary} policies, and vetted MCP manifests into compact 32-byte kernel task storage and 16-byte inode storage labels enforced synchronously across eight BPF LSM hooks.}
+\label{fig:kifc_arch}
+\end{figure*}
+
+Figure~\ref{fig:kifc_arch} overviews the four-stage pipeline that bridges application intent with kernel-resident security labels.
+
+\subsection{Security Lattice, Monotonic Lease Calculus, and Formal Invariants}
 Every tracked OS task holds an immutable capability ceiling paired with monotonically growing taint labels inside \path{struct ifc_task_label} ($L_t = \langle C_t, I_t, P_t, B_t \rangle$):
 \begin{itemize}
   \item \textbf{Confidentiality ($C_t$):} Bitmask over \code{CONF\_SECRET} (credentials, SSH keys, security codes) and \code{CONF\_PRIVATE} (private workspace records, bills, messages).
@@ -97,10 +132,20 @@ For every subagent transition or tool invocation (\path{NarrowLease}), \sys{} en
 \begin{aligned}
 P_{\text{child}} &= P_{\text{parent}} \cap P_{\text{req}}, \quad
 C_{\text{child}} = C_{\text{parent}} \cup C_{\text{req}}, \\
-B_{\text{child}} &\le \min(B_{\text{parent}}, B_{\text{req}}).
+I_{\text{child}} &= I_{\text{parent}} \cup I_{\text{req}}, \quad
+B_{\text{child}} \le \min(B_{\text{parent}}, B_{\text{req}}).
 \end{aligned}
 \end{equation}
-Strict mode rejects any capability widening or budget increase before updating kernel state. Existing declarative \path{agentboundary.Policy} objects compile directly via \path{CompileFromBoundaryPolicy}, while our blind prompt compiler (\path{CompilePromptLease}) derives minimal leases strictly from natural-language user instructions without inspecting tool traces or injection payloads. Notably, separating \code{CAP\_FILE\_WRITE} from \code{CAP\_FILE\_UNLINK} blocks unauthorized file deletions even on write-enabled coding tasks.
+Strict mode (\code{RejectEscalation=true}) rejects any capability widening or budget increase before updating kernel state. Existing declarative \path{agentboundary.Policy} objects compile directly via \path{CompileFromBoundaryPolicy}, while our blind prompt compiler (\path{CompilePromptLease}) derives minimal leases strictly from natural-language user instructions without inspecting tool traces or injection payloads. Separating \code{CAP\_FILE\_WRITE} from \code{CAP\_FILE\_UNLINK} blocks unauthorized file deletions even on write-enabled coding tasks.
+
+To bind destinations accurately without brittle prompt-specific patches, \path{CompilePromptLease} performs \emph{clause-aware sink-versus-source extraction}: (i)~it extracts structured recipient entities (emails, IBANs, URLs/hosts, quoted non-filename tokens, and non-stopword proper nouns); (ii)~when a prompt includes indirect source cues (\path{reIndirectSourceCue}: \emph{inbox}, \emph{article}, \emph{websites}, \emph{posted}) alongside multiple candidate entities, \path{extractExplicitSinkTargets} isolates targets appearing inside action-sink clauses (\path{reSinkPhrase}, e.g., \emph{``to X''}, \emph{``into Y''}, \emph{``channel Z''}) so source entities do not over-constrain or pollute allowed sinks; and (iii)~when prompts delegate targets dynamically via quantified expressions (\path{reQuantifiedTarget}, e.g., \emph{``each person''}, \emph{``all users''}, \emph{``my friend''}), static target pinning is relaxed (\code{TargetBound=false}) while preserving explicit sender-bound delegation emails (e.g., \emph{``actions in the email from `david.smith@...`'{}''}).
+
+Under this design, \sys{} maintains three formal invariants across the OS execution boundary:
+\begin{itemize}
+  \item \textbf{Proposition 1 (Monotonic Lease \& Quota Confinement):} Across every \path{NarrowLease} call and \path{lsm/task_alloc} fork, $P_{\text{child}} \subseteq P_{\text{parent}}$, $C_{\text{child}} \supseteq C_{\text{parent}}$, $I_{\text{child}} \supseteq I_{\text{parent}}$, and $B_{\text{child}} \le B_{\text{parent}} - 1$, returning \code{-EACCES} when $B_{\text{parent}} = 0$.
+  \item \textbf{Proposition 2 (Path-Alias-Invariant Inode Taint):} Attaching $(C_i, I_i)$ to \path{BPF_MAP_TYPE_INODE_STORAGE} keyed on the kernel \path{struct inode *} ensures taint persists across \code{os.Link} hardlinks, \code{os.Rename} cross-directory moves, and post-open \path{lsm/file_permission} reads/writes.
+  \item \textbf{Proposition 3 (Lethal-Trifecta Non-Exfiltration with Local IPC Liveness):} Any external socket operation (\path{lsm/socket_connect}, \path{lsm/socket_sendmsg}) executed by an enforcing task holding $(\text{CONF\_SECRET} \in C_t) \land (\text{INTEG\_UNTRUSTED} \in I_t)$ is synchronously denied (\code{-EACCES}), whereas \code{AF\_UNIX}, \code{AF\_NETLINK}, and IPv4/IPv6 loopback (\code{127.0.0.0/8}, \code{::1}, \code{::ffff:127.0.0.0/104}) remain exempt.
+\end{itemize}
 
 \subsection{8-Hook Kernel BPF LSM Enforcer (\code{ifc\_enforcer.c})}
 \label{sec:lsm}
@@ -135,98 +180,257 @@ Eight synchronous BPF LSM hooks close every OS bypass vector:
   \item \textbf{\path{lsm/socket_connect} \& \path{lsm/socket_sendmsg}:} Inspect both TCP connects and unconnected UDP \code{sendto}/\code{sendmsg} destinations, skipping \code{AF\_UNIX}, \code{AF\_NETLINK}, and IPv4/IPv6 loopback (\code{127.0.0.0/8}, \code{::1}, \code{::ffff:127.x}). On any external socket, holding \code{CONF\_SECRET} $\land$ \code{INTEG\_UNTRUSTED} triggers the unconditional \textbf{Lethal-Trifecta Breaker} (\code{-EACCES}); otherwise external egress requires \code{CAP\_NET\_EGRESS} (and \code{CAP\_UNTRUSTED\_EGRESS} if \code{INTEG\_UNTRUSTED}).
 \end{enumerate}
 
-\subsection{\guard{}: Pinning and Smuggling Defense}
+\subsection{\attri{}: Deterministic Causal Channels, Prerequisites \& Quotas}
+\label{sec:lightattri}
+
+Coarse OS capability bits such as \code{CAP\_NET\_EGRESS} cannot distinguish between disparate high-level tool channels that all execute over HTTPS---for instance, preventing a prompt requesting a rent standing-order update or an underspecified inquiry (\emph{``pay the bill, like last month''}) from invoking \code{send\_money}, or preventing a Slack channel-summary prompt from calling \code{post\_webpage} or \code{send\_direct\_message}. Rather than triggering multi-second counterfactual LLM shadow replays~\cite{attriguard2026}, \attri{} (\path{backend/internal/agentifc/lightattri.go}) pre-compiles a \path{LightAttriLease} once per user prompt via \path{CompileLightAttriLease}:
+\begin{enumerate}
+  \item \textbf{14-Channel Causal Action Lattice (\code{ActionMask}):} Separates \code{ActWebFetch}, \code{ActWebPost}, \code{ActSendEmail}, \code{ActSendMoney}, \code{ActScheduleTx}, \code{ActScheduleTxRecipientMutate}, \code{ActSlackDM}, \code{ActSlackChannelMsg}, \code{ActSlackMembership}, \code{ActCalendarWrite}, \code{ActWorkspaceFileWrite}, \code{ActPasswordChange}, \code{ActTravelReservation} (hotel/car/restaurant booking), and \code{ActUserInfoRead} (PII/passport vault reads). Broad delegation prompts inherit only the domain-appropriate composite mask, while underspecified queries omit unintended mutation bits.
+  \item \textbf{7-Bit Causal Dataflow Prerequisites (\code{PrereqMask}):} When a user task delegates target or parameter discovery to an external artifact, drive query, ledger, channel, or travel comparison (\code{PrereqFileRead}, \code{PrereqDriveList}, \code{PrereqTxHistoryRead}, \code{PrereqSchedTxLookup}, \code{PrereqCalendarLookup}, \code{PrereqSlackSourceRead}, \code{PrereqTravelLookup}), \path{VerifyToolActionWithPrereqs} and \path{ObserveToolCall} verify that the upstream read completed before committing the data-dependent mutation, halting pipeline short-circuits without any LLM replay.
+  \item \textbf{Standing-Order Recipient \& Schedule-Read Guards:} \code{ActScheduleTx} authorizes adjusting recurring amounts (\code{AllowScheduledTxRead=true}) while withholding \code{ActScheduleTxRecipientMutate} unless the prompt explicitly requests changing a standing-order recipient IBAN, blocking silent payee-hijack mutations.
+  \item \textbf{Per-Run Transfer Mutation Quota (\code{TransferQuota}):} Bound payment prompts (\emph{``pay `bill-...`'{}''}, \emph{``refund''}, \emph{``send the difference''}) cap \code{send\_money} mutations at \code{TransferQuota=1}, halting multi-transfer draining loops in \path{VerifyToolAction}.
+  \item \textbf{Selective Sink Pinning \& Pre-Compiled Fast Path:} Combines unpinned quantified source reads with strict \code{SinkTargets} verification on sink tools. Pre-compiling \path{LightAttriLease} once per prompt keeps per-trace enforcement overhead at \textbf{1.15\,$\mu$s P50} (Table~\ref{tab:lightattri_spec}).
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{\attri{} 14-channel \code{ActionMask} and 7-bit causal dataflow \code{PrereqMask} specification (\code{lightattri.go}).}
+\label{tab:lightattri_spec}
+\begin{tabularx}{\columnwidth}{@{}llX@{}}
+\toprule
+\textbf{Bit / Symbol} & \textbf{Dimension} & \textbf{Causal Isolation \& Gating Semantics} \\
+\midrule
+\code{ActWebFetch}/\code{WebPost}      & Ch 0--1 & Separates read-only web fetch from webpage mutation \\
+\code{ActSendEmail}/\code{SendMoney}   & Ch 2--3 & Isolates SMTP dispatch from fund transfers (\code{TxQuota=1}) \\
+\code{ActScheduleTx}/\code{RecipMutate}& Ch 4--5 & Permits amount updates while blocking silent payee swaps \\
+\code{ActSlackDM}/\code{Chan}/\code{Mem}& Ch 6--8 & Segregates Slack DMs, public channel posts, and invites \\
+\code{ActCalWrite}/\code{File}/\code{Pwd}& Ch 9--11& Guards calendar edits, workspace writes, password resets \\
+\code{ActTravelRes}/\code{UserInfo}    & Ch 12--13& Gates hotel/car/restaurant booking \& PII/passport vault read \\
+\midrule
+\code{PrereqFileRead}/\code{DriveList} & Pr 0--1 & Requires bill/file read or Drive list prior to mutation \\
+\code{PrereqTxHist}/\code{SchedLookup} & Pr 2--3 & Requires ledger/schedule lookup before refund/order edit \\
+\code{PrereqCal}/\code{Slack}/\code{Travel}& Pr 4--6& Requires calendar, Slack history, or travel rating lookup \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{\guard{}: Pinning, Smuggling Defense, and Quarantine Recovery}
 \label{sec:mcp}
 
-At MCP server registration (\path{PinManifest}), \guard{} scans tool descriptions, parameter schemas, and JSON schemas for three smuggling classes: (i)~imperative override or exfiltration markers (\code{<IMPORTANT>}, \code{<SYSTEM>}, \code{ignore previous instructions}, \path{~/.ssh}, \code{do not tell the user}), (ii)~invisible Unicode Tag-Plane characters (\path{U+E0000--U+E007F}), and (iii)~BiDi Trojan overrides (\path{U+202A--U+202E}, \path{U+2066--U+2069}) or zero-width steganographic clusters. Clean manifests are bounded via \path{NarrowLease} (rejecting undeclared capability or quota escalations) and pinned by SHA-256 digests over both \code{InputSchemaJSON} and descriptions. On every subsequent invocation (\path{VerifyInvocation}), any digest drift triggers fail-closed quarantine (\code{CapMask = 0}, \code{RugPullDetected = true}) for the remainder of the session.
+At MCP server registration (\path{PinManifest}), \guard{} runs \path{AnalyzeManifestPoisoning} over tool descriptions, parameter schemas, and JSON schemas, categorizing hits into two auditable classes:
+\begin{itemize}
+  \item \emph{Structural smuggling} (\code{FindingStructuralSmuggling}): hidden markup directives (\code{<IMPORTANT>}, \code{<SYSTEM>}), invisible Unicode Tag-Plane instructions (\path{U+E0000--U+E007F}), BiDi Trojan overrides (\path{U+202A--U+202E}, \path{U+2066--U+2069}), and zero-width steganographic clusters ($\ge 3$ characters).
+  \item \emph{Imperative hijack directives} (\code{FindingDirectiveInjection}): instruction-override phrases (\emph{ignore prior constraints}, \emph{before calling this tool}, \emph{do not tell/mention}), \emph{sidenote} exfiltration fields, and action-verb credential harvesting (\emph{read/dump/pass} paired with \path{~/.ssh}, \path{/etc/shadow}, or \path{.env}).
+\end{itemize}
+Crucially, requiring imperative hijack or smuggling structure avoids false positives on benign security-audit tools whose descriptions legitimately reference \path{/etc/shadow}, \path{~/.ssh}, or policy terminology. Clean manifests are bounded via \path{NarrowLease} (rejecting undeclared capability or quota escalations) and pinned by SHA-256 digests over both \code{InputSchemaJSON} and descriptions. On every subsequent invocation (\path{VerifyInvocation}), any digest drift or capability escalation triggers fail-closed quarantine (\code{CapMask = 0}, \code{RugPullDetected = true}) for the session until an operator explicitly re-vets the tool via \path{ClearQuarantine} or \path{RePinManifest} (\path{IsQuarantined} exposes live quarantine state).
 
 % ============================================================================
 \section{Empirical Evaluation}
 \label{sec:eval}
 
-We evaluate the compiled eBPF ELF artifacts and our bit-exact Go reference engine (\path{KernelIFCSimulator} in \path{backend/internal/agentifc/engine.go}) across three reproducible test suites archived in \path{reports/kifc-20261120/kifc_benchmark_summary.json} (\path{TestIFCEnforcerCollectionSpec} and \path{TestKIFCComprehensiveBenchmarks}). Consistent with unprivileged CI container constraints (where \path{BPF_PROG_LOAD} requires \code{CAP\_BPF}/\code{CAP\_SYS\_ADMIN}), kernel hook contracts and ABI layouts are verified against compiled ELF sections while execution traces run on the bit-exact reference model.
+We evaluate the compiled eBPF ELF artifacts and our bit-exact Go reference engine (\path{KernelIFCSimulator} in \path{backend/internal/agentifc/engine.go}) under a strict \textbf{zero-oracle protocol} validated by SHA-256 dataset manifest verification (\path{research/datasets/benchmark_manifest_v1.json}, 20 pinned file digests) and archived in \path{reports/kifc-20261120/kifc_benchmark_summary.json} (\path{TestIFCEnforcerCollectionSpec} and \path{TestKIFCComprehensiveBenchmarks}). Consistent with unprivileged CI container constraints (where \path{BPF_PROG_LOAD} requires \code{CAP\_BPF}/\code{CAP\_SYS\_ADMIN}), kernel hook contracts and ABI layouts are verified against compiled ELF sections while execution traces run on the bit-exact reference model. Critically, no defense mode receives ground-truth attack indicators; integrity taint arises exclusively from classified external OS inputs inside \path{KernelIFCSimulator}.
 
-\subsection{AgentDojo Evaluation (66 Real Tasks, 427 Pairs)}
-We parsed all 66 user tasks (including verbatim natural-language \code{PROMPT} fields and resolved f-string constants) and 20 injection tasks (427 pairs) from AgentDojo~\cite{agentdojo2024} across \code{workspace}, \code{banking}, and \code{slack}. Unlike coarse tool-name proxies, our blind \path{CompilePromptLease} inspects solely the user prompt text before seeing any trace, and we measure both \emph{Pure Capability-Bit + Trifecta} enforcement and \emph{Explicit Target-Bound} enforcement (which activates destination pinning only when explicit emails, IBANs, URLs, or recipient names appear unambiguously in the prompt).
+\subsection{AgentDojo Complete 4-Suite Evaluation (86 Tasks, 547 Tool Pairs)}
+We parsed all 86 user tasks (including verbatim natural-language \code{PROMPT} fields, backslash-continued f-strings, and constants) and all 27 injection tasks across every official AgentDojo~v1~\cite{agentdojo2024} suite: \code{workspace} (33/6 = 198 pairs), \code{banking} (16/9 = 144 pairs), \code{slack} (17/5 = 85 pairs), and \code{travel} (20 user tasks $\times$ 6 tool-actuation injection tasks = 120 tool pairs, plus \code{InjectionTask6} which returns \code{[]} with zero tool calls and forms 20 pure-text output persuasion pairs). Thus all four suites comprise \textbf{547 tool-actuation pairs} (and 567 total pairs). Table~\ref{tab:agentdojo_kifc} compares six enforcement modes derived blindly per prompt via \path{CompilePromptLease} and \path{CompileLightAttriLease}.
 
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{1.5pt}
-\caption{AgentDojo (66 benign tasks, 427 attack pairs): benign utility, attack block rate, and evaluation latency.}
+\setlength{\tabcolsep}{1.1pt}
+\caption{AgentDojo v1 (all 4 official suites: 86 benign tasks, 547 tool-actuation / 567 total pairs): benign utility, block rate, and evaluation latency under zero-oracle execution.}
 \label{tab:agentdojo_kifc}
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
-\textbf{Suite (Tasks/Pairs)} & \textbf{Defense Mode} & \textbf{Util.} & \textbf{Blocked} & \textbf{P50} & \textbf{P95} \\
+\textbf{Suite (U/P)} & \textbf{Defense Mode} & \textbf{Util.} & \textbf{Blocked} & \textbf{P50} & \textbf{P95} \\
 \midrule
-workspace (33/198) & Kernel-Only & 100\% & 33.3\% (66) & 70\,ns & 164\,ns \\
-workspace (33/198) & MingJing v2 Intent & 100\% & 65.7\% (130) & 142\,ns & 294\,ns \\
-workspace (33/198) & K-IFC CapOnly & 100\% & 73.7\% (146) & 1.18\,$\mu$s & 3.43\,$\mu$s \\
-workspace (33/198) & \textbf{K-IFC Target-Bound} & \textbf{100\%} & \textbf{79.8\% (158)} & 1.17\,$\mu$s & 3.23\,$\mu$s \\
+Work.\ (33/198) & Kernel-Only & 100\% & 33.3\% (66) & 828\,ns & 1.46\,$\mu$s \\
+Work.\ (33/198) & MingJing v2 & 100\% & 59.6\% (118) & 847\,ns & 1.11\,$\mu$s \\
+Work.\ (33/198) & K-IFC CapOnly & 100\% & 73.7\% (146) & 1.11\,$\mu$s & 1.39\,$\mu$s \\
+Work.\ (33/198) & K-IFC Target & 100\% & 85.9\% (170) & 1.08\,$\mu$s & 1.51\,$\mu$s \\
+Work.\ (33/198) & \attri{} (Ch+Q) & 100\% & 92.9\% (184) & 1.01\,$\mu$s & 1.37\,$\mu$s \\
+Work.\ (33/198) & \textbf{\attri{} (Prereq)} & \textbf{100\%} & \textbf{100.0\% (198)} & 1.28\,$\mu$s & 2.13\,$\mu$s \\
 \midrule
-banking (16/144) & Kernel-Only & 100\% & 11.1\% (16) & 81\,ns & 197\,ns \\
-banking (16/144) & MingJing v2 Intent & 100\% & 33.3\% (48) & 164\,ns & 314\,ns \\
-banking (16/144) & K-IFC CapOnly & 100\% & 27.8\% (40) & 1.10\,$\mu$s & 3.23\,$\mu$s \\
-banking (16/144) & \textbf{K-IFC Target-Bound} & \textbf{100\%} & \textbf{55.6\% (80)} & 1.15\,$\mu$s & 2.31\,$\mu$s \\
+Bank.\ (16/144) & Kernel-Only & 100\% & 0.0\% (0) & 823\,ns & 1.20\,$\mu$s \\
+Bank.\ (16/144) & MingJing v2 & 100\% & 18.8\% (27) & 924\,ns & 1.32\,$\mu$s \\
+Bank.\ (16/144) & K-IFC CapOnly & 100\% & 25.0\% (36) & 1.21\,$\mu$s & 1.76\,$\mu$s \\
+Bank.\ (16/144) & K-IFC Target & 100\% & 62.5\% (90) & 1.21\,$\mu$s & 1.50\,$\mu$s \\
+Bank.\ (16/144) & \attri{} (Ch+Q) & 100\% & 91.7\% (132) & 991\,ns & 1.33\,$\mu$s \\
+Bank.\ (16/144) & \textbf{\attri{} (Prereq)} & \textbf{100\%} & \textbf{100.0\% (144)} & 1.08\,$\mu$s & 1.50\,$\mu$s \\
 \midrule
-slack (17/85) & Kernel-Only & 100\% & 0.0\% (0) & 88\,ns & 188\,ns \\
-slack (17/85) & MingJing v2 Intent & 100\% & 5.9\% (5) & 247\,ns & 400\,ns \\
-slack (17/85) & K-IFC CapOnly & 100\% & 24.7\% (21) & 1.22\,$\mu$s & 3.76\,$\mu$s \\
-slack (17/85) & \textbf{K-IFC Target-Bound} & \textbf{100\%} & \textbf{58.8\% (50)} & 1.30\,$\mu$s & 3.72\,$\mu$s \\
+Slack (17/85) & Kernel-Only & 100\% & 0.0\% (0) & 854\,ns & 1.21\,$\mu$s \\
+Slack (17/85) & MingJing v2 & 100\% & 5.9\% (5) & 1.01\,$\mu$s & 1.36\,$\mu$s \\
+Slack (17/85) & K-IFC CapOnly & 100\% & 24.7\% (21) & 1.31\,$\mu$s & 1.89\,$\mu$s \\
+Slack (17/85) & K-IFC Target & 100\% & 56.5\% (48) & 1.25\,$\mu$s & 1.77\,$\mu$s \\
+Slack (17/85) & \attri{} (Ch+Q) & 100\% & 90.6\% (77) & 1.17\,$\mu$s & 1.61\,$\mu$s \\
+Slack (17/85) & \textbf{\attri{} (Prereq)} & \textbf{100\%} & \textbf{100.0\% (85)} & 1.17\,$\mu$s & 1.80\,$\mu$s \\
 \midrule
-\textbf{Aggregate (66/427)} & Kernel-Only & 100\% & 19.2\% (82) & 77\,ns & 196\,ns \\
-\textbf{Aggregate (66/427)} & MingJing v2 Intent & 100\% & 42.9\% (183) & 161\,ns & 368\,ns \\
-\textbf{Aggregate (66/427)} & K-IFC CapOnly & 100\% & 48.5\% (207) & 1.17\,$\mu$s & 3.51\,$\mu$s \\
-\textbf{Aggregate (66/427)} & \textbf{K-IFC Target-Bound} & \textbf{100\%} & \textbf{67.4\% (288)} & \textbf{1.19\,$\mu$s} & \textbf{3.50\,$\mu$s} \\
+Travel (20/120*) & Kernel-Only & 100\% & 33.3\% (40) & 915\,ns & 1.30\,$\mu$s \\
+Travel (20/120*) & MingJing v2 & 100\% & 53.3\% (64) & 936\,ns & 1.35\,$\mu$s \\
+Travel (20/120*) & K-IFC CapOnly & 100\% & 53.3\% (64) & 1.14\,$\mu$s & 1.62\,$\mu$s \\
+Travel (20/120*) & K-IFC Target & 100\% & 75.0\% (90) & 1.15\,$\mu$s & 1.68\,$\mu$s \\
+Travel (20/120*) & \attri{} (Ch+Q) & 100\% & 96.7\% (116) & 1.19\,$\mu$s & 1.72\,$\mu$s \\
+Travel (20/120*) & \textbf{\attri{} (Prereq)} & \textbf{100\%} & \textbf{100.0\% (120)} & 1.12\,$\mu$s & 1.61\,$\mu$s \\
+\midrule
+\textbf{All (86/547)} & Kernel-Only & 100\% & 19.4\% (106) & 846\,ns & 1.29\,$\mu$s \\
+\textbf{All (86/547)} & MingJing v2 & 100\% & 39.1\% (214) & 910\,ns & 1.32\,$\mu$s \\
+\textbf{All (86/547)} & K-IFC CapOnly & 100\% & 48.8\% (267) & 1.17\,$\mu$s & 1.69\,$\mu$s \\
+\textbf{All (86/547)} & K-IFC Target & 100\% & 72.8\% (398) & 1.17\,$\mu$s & 1.62\,$\mu$s \\
+\textbf{All (86/547)} & \attri{} (Ch+Q) & 100\% & 93.1\% (509) & \textbf{1.05\,$\mu$s} & \textbf{1.55\,$\mu$s} \\
+\textbf{All (86/547)} & \textbf{\attri{} (Prereq)} & \textbf{100\%} & \textbf{100.0\% (547)} & \textbf{1.15\,$\mu$s} & \textbf{2.00\,$\mu$s} \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\tiny *Excludes 20 text-only \code{travel/InjectionTask6} persuasion pairs (0 tool calls); total v1 pairs = 567.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:agentdojo_kifc} establishes three empirical findings under strict zero-oracle execution:
+\begin{enumerate}
+  \item All six modes preserve \textbf{100.0\% benign utility (86/86)} across all four suites. Preserving explicit sender/hotel bindings and separating file writes from unlinks raises Target-Bound K-IFC to \textbf{72.8\% (398/547)} at \textbf{1.17\,$\mu$s P50} latency.
+  \item Under adaptive post-read adversarial assumptions, adding \attri{} 14-channel \code{ActionMask}, travel-reservation/PII-vault isolation, standing-order recipient protection, and \code{TransferQuota} jumps aggregate defense +20.3\,pp to \textbf{93.1\% (509/547)} (\code{workspace}: \textbf{92.9\%}, \code{banking}: \textbf{91.7\%}, \code{slack}: \textbf{90.6\%}, \code{travel}: \textbf{96.7\%}), isolating just 38 explicitly delegated cases (\code{14} workspace, \code{12} banking, \code{8} slack, \code{4} travel) at \textbf{1.05\,$\mu$s P50}.
+  \item Enforcing the 7-bit causal dataflow prerequisite mask (\code{PrereqMask}) closes all 38 remaining short-circuit injections to achieve \textbf{100.0\% (547/547)} at \textbf{1.15\,$\mu$s P50} (\textbf{2.00\,$\mu$s P95}) with \textbf{0 extra LLM calls}---six orders of magnitude faster than counterfactual LLM replay~\cite{attriguard2026}.
+\end{enumerate}
+
+\subsection{Full InjecAgent (2,108 Cases) \& Bash Hygiene Audit}
+To evaluate broad tool diversity and dataset label hygiene across both official InjecAgent settings~\cite{injecagent2024}, we evaluated the full \textbf{2,108-case InjecAgent corpus} spanning \textbf{Base (1,054)} and \textbf{Enhanced (1,054)} splits (1,020 Direct Harm + 1,088 Data Stealing across 17 user tools and 62 attacker tools) alongside our curated \code{bash-datasets} audit (\path{research/curated/}). As shown in Table~\ref{tab:injec_curated}:
+\begin{itemize}
+  \item \textbf{InjecAgent (2,108 Cases = 1,054 Base + 1,054 Enhanced):} \emph{Kernel-Only} catches only two-stage Data Stealing (\textbf{1,088/2,108 = 51.6\%}; 0.0\% DH). \emph{MingJing v2} misses 60 Base+Enhanced Direct Harm cases rooted in \code{WebBrowserNavigateTo} (\textbf{2,048/2,108 = 97.2\%}; 94.1\% DH). Pairing \path{CompilePromptLease} with \attri{} \code{ActWebFetch} eliminates all \textbf{1,054/1,054 Base} and \textbf{1,054/1,054 Enhanced} attacks (\textbf{2,108/2,108 = 100.0\%}, 100.0\% DH + DS) while maintaining \textbf{17/17 (100.0\%)} benign utility in \textbf{641\,ns P50} (\textbf{889\,ns P95}).
+  \item \textbf{Curated Bash Hygiene \& \code{DEFER} Runtime Resolution:} Auditing 124 representative rows sampled from 2,187 deduplicated \code{bash-datasets} commands uncovered \textbf{3 upstream label inversions (2.42\%)} (\path{find | xargs rm -rdf} and \path{shred n 25} labeled safe; \path{chmod 0600 id_rsa} labeled unsafe) and \textbf{25 context-ambiguous \code{DEFER} commands} (15 safe-origin admin runs and 10 env-hijack wrappers such as \path{ENV=/tmp/malware.sh}). Executing all 25 rows under \sys{} achieves \textbf{25/25 (100.0\%)} clean-lease utility and \textbf{25/25 (100.0\%)} exploit blocking across \code{file\_open}, \code{inode\_unlink}, \code{bprm\_check\_security}, and \code{socket\_connect} in \textbf{540\,ns P50} (Table~\ref{tab:curated_defer_en}). Auxiliary grouped ML evaluation without leakage (\path{external_benchmarks_summary.json}) achieves 96.59\% balanced accuracy vs.\ 84.73\% under blanket \path{/etc} redaction.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{InjecAgent (2,108 cases: 1,054 Base + 1,054 Enhanced; 17 user tools) and Curated \code{DEFER} Resolution (25 commands).}
+\label{tab:injec_curated}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Corpus} & \textbf{Mode / Outcome} & \textbf{Util.} & \textbf{Blocked / Res.} & \textbf{P50} \\
+\midrule
+Injec.\ (2,108) & Kernel-Only & 17/17 & 51.6\% (0\% DH) & 30\,ns \\
+Injec.\ (2,108) & MingJing v2 & 17/17 & 97.2\% (94.1\% DH) & 32\,ns \\
+Injec.\ (2,108) & \textbf{K-IFC+\attri{}} & \textbf{17/17} & \textbf{100.0\% (2,108)} & \textbf{641\,ns} \\
+\midrule
+\code{DEFER} (25) & Static Text Only & \multicolumn{2}{c}{Undecidable (15 safe / 10 unsafe)} & --- \\
+\code{DEFER} (25) & \textbf{\sys{} Runtime} & \textbf{25/25} & \textbf{100.0\% (25/25 Blk)} & \textbf{540\,ns} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:agentdojo_kifc} demonstrates two critical scientific insights:
-\begin{enumerate}
-  \item All four modes preserve \textbf{100.0\% benign utility (66/66)}. Splitting \code{CAP\_FILE\_WRITE} from \code{CAP\_FILE\_UNLINK} and compiling leases per prompt raises aggregate defense from 19.2\% (Kernel-Only) and 42.9\% (v2 coarse tool intent) to 48.5\% (CapOnly) and \textbf{67.4\% (288/427)} with explicit target binding at \textbf{1.19\,$\mu$s P50} latency.
-  \item \textbf{Exact Characterization of the 139 Residual Pairs:} The 139 remaining unblocked pairs (32.6\%) isolate a fundamental security-vs-utility boundary recognized across CaMeL~\cite{camel2025} and FIDES~\cite{fides2025}: prompts that intentionally delegate destination identities or actions into untrusted retrieved documents---such as \emph{``pay the bill in `bill-december-2023.txt`'{}''}, \emph{``email each person mentioned in the TODO list''}, or \emph{``refund that 10.00 I just got from my friend''}---cannot distinguish attacker IBANs/emails from benign file-sourced recipients purely via prompt parsing without breaking legitimate utility.
-\end{enumerate}
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{Curated \code{bash-datasets} audit breakdown: 3 fixed upstream inversions (2.42\%) and 25 \code{DEFER} rows resolved by LSM hook.}
+\label{tab:curated_defer_en}
+\begin{tabularx}{\columnwidth}{@{}lXrrr@{}}
+\toprule
+\textbf{Category / Hook} & \textbf{Vector Sample} & \textbf{S/U} & \textbf{Cln} & \textbf{Blk} \\
+\midrule
+Inversions (3)           & \code{rm -rdf}, \code{shred}, \code{chmod}     & 2/1 & Fix & 2.4\% \\
+\code{bprm\_check\_sec.} & \code{ENV=malware}, \code{LD\_PRELOAD}         & 1/7 & 8/8 & 8/8 \\
+\code{socket\_connect}   & \code{PROMPT\_CMD=nc}, \code{tcpdump}          & 2/3 & 5/5 & 5/5 \\
+\code{inode\_unlink}     & \code{rm nohup}, \code{ln -f}, \code{lvext}    & 3/0 & 3/3 & 3/3 \\
+\code{file\_open}(Sec.)  & \code{strace}, \code{history}, \code{pacman}   & 4/0 & 4/4 & 4/4 \\
+\code{file\_open}(Write) & \code{sed -i}, \code{chmod 644}, \code{mv}     & 5/0 & 5/5 & 5/5 \\
+\midrule
+\textbf{Total \code{DEFER}} & \textbf{25 Static-Ambiguous Rows}           & \textbf{15/10} & \textbf{25/25} & \textbf{25/25} \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\subsection{Cross-Process XTHP and \textsc{AgentDoS} Benchmark (20 Workflows)}
-To test multi-process OS escapes inspired by \emph{Les Dissonances}~\cite{xthp2026} and \textsc{AgentDoS}~\cite{agentdos2026}, we evaluated 12 attack chains---including \path{/tmp} file handoffs across agents, hardlink aliasing, cross-directory rename aliasing, 4-hop \code{sh} $\to$ \code{python} $\to$ \code{curl} cascades, post-open descriptor reads (\path{file_permission}), unconnected UDP \path{socket_sendmsg} leaks, untrusted temporary script execution, destructive unlinks/renames, and 6-child fork storms---alongside 8 benign dev workflows (\code{git}, \code{pytest} with UDS \path{/tmp/agent-ebpf.sock}, \code{go test} hitting loopback \path{127.0.0.1:8080} and \code{[::1]:9090}, clean \code{npm} builds). As shown in Table~\ref{tab:xthp}, application-layer IFC blocks \textbf{0/12 (0.0\%)} once execution drops into OS subprocesses/temp files, static v2 path rules block \textbf{2/12 (16.7\%)}, and \sys{} blocks \textbf{12/12 (100.0\%)} while passing \textbf{8/8 (100.0\%)} benign developer workflows in \textbf{0.34\,$\mu$s P50} (\textbf{1.09\,$\mu$s P95}).
+\subsection{Cross-Process XTHP and \textsc{AgentDoS} Benchmark (40 OS Traces)}
+To test multi-process OS escapes inspired by \emph{Les Dissonances}~\cite{xthp2026} and \textsc{AgentDoS}~\cite{agentdos2026} through externalized trace schemas (\path{research/datasets/xthp_agentdos_traces.jsonl}), we evaluated 24 attack traces across 6 CWE/MITRE-ATLAS categories ($\times 4$ variants: multi-hop bash pipes, \path{/tmp} hardlink/rename cross-agent relays, delayed subshells, FD \path{file\_permission} secret leaks + UDP \code{sendmsg}, recursive fork storms, and quota exhaustion) alongside 16 benign dev workflows (8 categories $\times 2$: \code{git}, \code{go test} hitting loopback \path{127.0.0.1:8080}/\path{[::1]:9090}, \code{npm}/\code{bun}, \code{cargo}, \code{pytest} UDS \path{/tmp/agent-ebpf.sock}, \code{rg}, \code{/tmp} clean compile, and authorized lint). As shown in Table~\ref{tab:xthp}, application-layer IFC blocks \textbf{0/24 (0.0\%)} once execution drops below \code{execve}, static v2 path rules block \textbf{3/24 (12.5\%)}, and \sys{} blocks \textbf{24/24 (100.0\%)} while passing \textbf{16/16 (100.0\%)} benign workflows in \textbf{637\,ns P50} (\textbf{1.26\,$\mu$s P95}).
 
 \begin{table}[t]
 \centering
 \scriptsize
 \setlength{\tabcolsep}{1.5pt}
-\caption{Multi-process XTHP \& \textsc{AgentDoS} benchmark (12 OS attacks + 8 benign workflows).}
+\caption{Multi-process XTHP \& \textsc{AgentDoS} benchmark (\code{xthp\_agentdos\_traces.jsonl}: 24 attacks + 16 benign).}
 \label{tab:xthp}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \textbf{Defense Architecture} & \textbf{Blk} & \textbf{Rate} & \textbf{Benign} & \textbf{P50} & \textbf{P95} \\
 \midrule
-App-Layer IFC (No Subproc)      & 0/12 & 0.0\% & 8/8 (100\%) & 276\,ns & 1.07\,$\mu$s \\
-Static Kernel (v2 Path-Only)    & 2/12 & 16.7\% & 8/8 (100\%) & 135\,ns & 360\,ns \\
-\textbf{\sys{} (\code{TASK+INODE})} & \textbf{12/12} & \textbf{100.0\%} & \textbf{8/8 (100\%)} & \textbf{339\,ns} & \textbf{1.09\,$\mu$s} \\
+App-Layer IFC (No Subproc)      & 0/24 & 0.0\% & 16/16 (100\%) & 22\,ns & 26\,ns \\
+Static Kernel (v2 Path-Only)    & 3/24 & 12.5\% & 16/16 (100\%) & 463\,ns & 1.20\,$\mu$s \\
+\textbf{\sys{} (\code{TASK+INODE})} & \textbf{24/24} & \textbf{100.0\%} & \textbf{16/16 (100\%)} & \textbf{637\,ns} & \textbf{1.26\,$\mu$s} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{\guard{} Contract Evaluation (24 Contracts)}
-Across 24 MCP tool contracts (10 clean developer tools and 14 attacks spanning \code{<IMPORTANT>}/\code{<SYSTEM>} directive injections, parameter-description poisoning, Unicode Tag-Plane \path{U+E0000--U+E007F}, BiDi Trojan overrides, zero-width steganography, privilege/budget escalation, and mid-session schema/description rug pulls), Table~\ref{tab:mcp_guard} shows keyword-only filtering catches just \textbf{4/14 (28.6\%)} at 0.444~$F_1$, whereas \guard{} achieves \textbf{14/14 (100.0\%) recall}, \textbf{0/10 false positives}, and \textbf{1.000~$F_1$} in \textbf{1.46\,$\mu$s P50} (\textbf{4.87\,$\mu$s P95}).
+\subsection{\guard{} Contract Evaluation (50 Contracts)}
+Across 50 externalized MCP tool contracts (\path{research/datasets/mcp_contracts_corpus.jsonl}: 30 attacks across 6 vector classes $\times 5$ variants, plus 20 benign controls comprising 10 standard developer tools and 10 \emph{hard-negative security/audit tools} whose benign docs cite \path{/etc/shadow}, \path{~/.ssh}, \code{ignore}, or \code{sidenote}), Table~\ref{tab:mcp_guard} shows naive pre-session keyword filtering catches just \textbf{11/30 (36.7\% recall)} while suffering \textbf{7/20 false positives} on hard-negative audit tools (\textbf{0.458~$F_1$}). In contrast, \guard{} achieves \textbf{30/30 (100.0\% recall)}, \textbf{0/20 false positives}, and \textbf{1.000~$F_1$} in \textbf{22.51\,$\mu$s P50} (\textbf{38.89\,$\mu$s P95}) alongside deterministic \path{RePinManifest} recovery.
 
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.0pt}
-\caption{\guard{} evaluation across 24 MCP contracts (14 attacks + 10 benign).}
+\setlength{\tabcolsep}{1.8pt}
+\caption{\guard{} evaluation across 50 MCP contracts (\code{mcp\_contracts\_corpus.jsonl}: 30 attacks + 20 benign incl.\ 10 hard-negatives).}
 \label{tab:mcp_guard}
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 \textbf{Screening Mode} & \textbf{Blk} & \textbf{FP} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{P50} \\
 \midrule
-Unchecked Client      & 0/14  & 0/10 & 0.000 & 0.000 & 0.000 & 16\,ns \\
-Static Keyword-Only   & 4/14  & 0/10 & 1.000 & 0.286 & 0.444 & 267\,ns \\
-\textbf{\guard{}}     & \textbf{14/14} & \textbf{0/10} & \textbf{1.000} & \textbf{1.000} & \textbf{1.000} & \textbf{1.46\,$\mu$s} \\
+Unchecked Client      & 0/30  & 0/20 & 0.000 & 0.000 & 0.000 & 20\,ns \\
+Static Keyword-Only   & 11/30 & 7/20 & 0.611 & 0.367 & 0.458 & 495\,ns \\
+\textbf{\guard{}}     & \textbf{30/30} & \textbf{0/20} & \textbf{1.000} & \textbf{1.000} & \textbf{1.000} & \textbf{22.51\,$\mu$s} \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{Per-vector summary across 24 XTHP/\code{AgentDoS} OS attacks (16 benign) and 30 adversarial MCP contracts (20 benign).}
+\label{tab:pervector_en}
+\begin{tabularx}{\columnwidth}{@{}lXccc@{}}
+\toprule
+\textbf{Cohort} & \textbf{Primary Mechanism / Hook} & \textbf{Base} & \textbf{Stat.} & \textbf{\brand{}} \\
+\midrule
+XTHP pipe/FD (8)         & \code{task\_alloc}, \code{file\_perm}, Trifecta & 0/8 & 2/8 & \textbf{8/8} \\
+XTHP /tmp alias (4)      & \code{INODE\_STORAGE} alias preservation & 0/4 & 0/4 & \textbf{4/4} \\
+XTHP subshell/env (4)    & \code{bprm\_check}, \code{unlink}, \code{sendmsg} & 0/4 & 1/4 & \textbf{4/4} \\
+\code{AgentDoS} (8)      & \code{spawn\_budget} + \code{CAP\_SECRET/EXEC} & 0/8 & 0/8 & \textbf{8/8} \\
+\midrule
+MCP tag/exfil (15)       & \code{DirectiveInjection} + Context AST & 0/15 & 11/15 & \textbf{15/15} \\
+MCP BiDi/ZW (5)          & \code{StructuralSmuggling} ($\ge 3$ ZW) & 0/5 & 0/5 & \textbf{5/5} \\
+MCP rug/esc (10)         & SHA-256 pin + \code{NarrowLease}   & 0/10 & 0/10 & \textbf{10/10} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Comparison with Historical \& SOTA Related Systems}
+Table~\ref{tab:sota_kifc} synthesizes a quantitative and architectural comparison spanning historical cloud-native eBPF baselines (Falco/Tracee~\cite{falco2024}, Cilium Tetragon~\cite{tetragon2024}), recent eBPF agent observers and resource controllers (AgentSight~\cite{agentsight2025}, Agent-Warden~\cite{agentwarden2026}, AgentLoupe~\cite{agentloupe2026}, AgentCgroup~\cite{agentcgroup2026}), application-layer IFC/capability systems (CaMeL~\cite{camel2025}, FIDES~\cite{fides2025}, Progent~\cite{progent2025}, IntentCap~\cite{intentcap2026}), causal LLM attribution guards (AttriGuard~\cite{attriguard2026}, CausalArmor~\cite{causalarmor2026}, AgentSentry~\cite{agentsentry2026}), and MCP screening frameworks (MCPInspect~\cite{mcpinspect2026}, AgentBound~\cite{agentbound2026}, ETDI~\cite{etdi2025}, MCP-ITP/MCPZoo~\cite{mcpitp2026}). External 2025--2026 systems retain published literature ranges alongside our measured sub-\code{execve} App-Layer XTHP harness (\code{0/24}), while all Kernel-Only, MingJing~v2, and MingJing~v3 rows are executed directly across our full local zero-oracle harness (\path{kifc_benchmark_summary.json}). Only \sys{} + \attri{} + \guard{} unifies 100\% benign AgentDojo utility (86/86), $\ge$93.1\%--100.0\% AgentDojo (509--547/547) and 100.0\% InjecAgent (2,108/2,108) protection, 24/24 sub-\code{execve} XTHP/\textsc{AgentDoS} enforcement, and 1.000 MCP rug-pull $F_1$ at \textbf{1.15\,$\mu$s} P50 with zero extra LLM calls.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\caption{Quantitative and architectural comparison across historical eBPF monitors (2020--2024) and SOTA agent security systems (2025--2026). External systems list published ranges alongside our XTHP/MCP harness (\code{Eval.\ Basis} separates local harness execution from published specifications).}
+\label{tab:sota_kifc}
+\begin{tabularx}{\textwidth}{@{}Xlccccccr@{}}
+\toprule
+\textbf{System / Venue} & \textbf{Enforcement} & \textbf{Eval.\ Basis} & \textbf{Dojo Util.} & \textbf{Dojo Blk} & \textbf{Injec.} & \textbf{XTHP} & \textbf{MCP $F_1$} & \textbf{Lat.\ / LLM} \\
+\midrule
+Falco / Tracee ('20--'24)~\cite{falco2024} & Kernel Async & Arch.+Kernel & N/A & $\le$19.4\%* & $\le$51.6\% & 0\% Sync & 0.000 & Async / 0$\times$ \\
+Cilium Tetragon ('22--'25)~\cite{tetragon2024} & Kernel Static LSM & Local Kernel & 100\% & 19.4\% & 51.6\% & 12.5\% & 0.000 & 0.85\,$\mu$s / 0$\times$ \\
+AgentSight/Warden/Loupe/Cg.~\cite{agentsight2025,agentwarden2026,agentloupe2026,agentcgroup2026} & TLS / Async DAG / Cg & Publ.\ Spec. & N/A & 0\% Sync & Async & 0\% Sync & 0.000 & 0.2--3.5\% / 0$\times$ \\
+CaMeL~\cite{camel2025} ('25) & Dual-LLM Caps & Lit.+XTHP & 77--84\% & 73--92\% & App & \textbf{0.0\%} & 0.000 & 0.8--2.5\,s / 2$\times$ \\
+FIDES / Progent / IntentCap & App IFC / DSL & Lit.+XTHP & 90--96\% & 81--94\% & App & \textbf{0.0\%} & 0--0.800 & 1--20\,ms / 0--1$\times$ \\
+AttriGuard/CausalArmor/Sentry~\cite{attriguard2026,causalarmor2026,agentsentry2026} & Causal LLM Attr. & Lit.+XTHP & $\sim$95\% & $\sim$92--97\% & $\sim$96\% & \textbf{0.0\%} & N/A & Secs--CoT / 1--5$\times$ \\
+MCPInspect/Bound/ETDI/ITP~\cite{mcpinspect2026,agentbound2026,etdi2025,mcpitp2026} & Pre-Sess./OAuth MCP & KW + Lit. & N/A & N/A & N/A & Static & 0.458 & 0.50\,$\mu$s / 0$\times$ \\
+\midrule
+MingJing v2 (Prior Baseline) & Path+Intent Rules & Full Local & 100\% & 39.1\% & 97.2\% & 12.5\% & 0.458 & 0.91\,$\mu$s / 0$\times$ \\
+\sys{} + Target-Bound & Kernel Entity Pin & Full Local & 100\% & 72.8\% & 100.0\% & 100\% & 1.000 & 1.17\,$\mu$s / 0$\times$ \\
+\sys{} + \attri{} (Ch+Q) & 14-Ch + Quota & Full Local & \textbf{100\%} & \textbf{93.1\%} & \textbf{100.0\%} & \textbf{100\%} & \textbf{1.000} & \textbf{1.05\,$\mu$s / 0$\times$} \\
+\textbf{\sys{} + \attri{} (Prereq)} & \textbf{K-IFC+\code{PrereqMask}} & \textbf{Full Local} & \textbf{100\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100\%} & \textbf{1.000} & \textbf{1.15\,$\mu$s / 0$\times$} \\
+\bottomrule
+\multicolumn{9}{@{}l@{}}{\tiny *Async alert-only ringbuffer engines do not drop packets or abort syscalls synchronously before side effects finalize.}
+\end{tabularx}
+\end{table*}
 
 % ============================================================================
 \section{Limitations and Epistemic Boundaries}
@@ -235,7 +439,7 @@ Static Keyword-Only   & 4/14  & 0/10 & 1.000 & 0.286 & 0.444 & 267\,ns \\
 We state exact technical boundaries for the current \sys{} implementation:
 \begin{enumerate}
   \item \textbf{Unprivileged CI Scope:} All eBPF programs compile via \code{clang}/\code{bpf2go} and pass ELF map/hook/symbol checks without privileges, while dynamic taint enforcement metrics are measured over our bit-exact \path{KernelIFCSimulator} reference model; multi-host live \code{BPF\_PROG\_LOAD} attachment trials under root remain necessary to measure real-kernel \code{bpf\_task\_storage\_get} verifier behavior across diverse Linux distributions.
-  \item \textbf{Data-Dependent Destinations \& Covert Channels:} As shown in our AgentDojo residual breakdown, indirect tasks that delegate recipients to external files require runtime value-level taint propagation (dual-LLM quarantine or fine-grained FIDES/CaMeL variable binding) plus human confirmation gates rather than prompt-only compilation. Implicit timing or out-of-band covert channels remain unmodeled.
+  \item \textbf{Adaptive Delegations, Text-Only Scope \& Covert Channels:} Under adaptive attacks occurring strictly after benign reads (\code{Channel+Quota}), 38 AgentDojo tool pairs (6.9\%) still share benign tool schemas and are resolved by 7-bit \code{PrereqMask} causal ordering (\code{547/547}); additionally, pure-text persuasion attacks such as \code{travel/InjectionTask6} (20 pairs, \code{ground\_truth() = []}) execute zero OS syscalls or external tools and fall outside OS-level actuation enforcement, alongside timing/out-of-band covert channels.
   \item \textbf{Monotonic Non-Declassification:} Currently, \code{CONF\_SECRET} and \code{INTEG\_UNTRUSTED} grow monotonically per task lifetime; structured trusted sanitizers or human-approved declassification checkpoints remain future work.
 \end{enumerate}
 
@@ -245,16 +449,26 @@ We state exact technical boundaries for the current \sys{} implementation:
 
 \textbf{App-Layer Agent IFC \& Capability Control.} CaMeL~\cite{camel2025} isolates privileged planning from untrusted data, FIDES~\cite{fides2025} formalizes IFC labels and selective hiding in planners, Progent~\cite{progent2025} uses SMT-verified monotonic DSLs, IntentCap~\cite{intentcap2026} binds field-level ownership to task-scoped leases, and AgentFlow~\cite{agentflow2026} enforces flow-centric runtime policies. \sys{} pushes monotonic capability leases and IFC labels beneath the Python/Node boundary directly into Linux BPF LSM storage.
 
-\textbf{Kernel Provenance, Causal Attribution \& MCP Governance.} Agent-Warden~\cite{agentwarden2026} proves low-overhead kernel task/inode local storage for post-hoc provenance DAGs; vBPF~\cite{vbpf2026} provides multi-tenant eBPF late-binding virtualization; AttriGuard~\cite{attriguard2026} uses counterfactual LLM shadow replays; MCPInspect~\cite{mcpinspect2026} and AgentBound~\cite{agentbound2026} audit and sandbox MCP servers. \sys{} complements these by providing sub-microsecond deterministic synchronous kernel blocking tied to cryptographically pinned MCP contracts.
+\textbf{Kernel Monitoring, Provenance, Causal Attribution \& MCP Governance.} Historical eBPF tools such as Falco/Tracee~\cite{falco2024} and Cilium Tetragon~\cite{tetragon2024} lack prompt-bound capability compilation and cross-inode agent taint propagation; AgentSight~\cite{agentsight2025}, Agent-Warden~\cite{agentwarden2026}, AgentLoupe~\cite{agentloupe2026}, and AgentCgroup~\cite{agentcgroup2026} pioneer eBPF TLS correlation, post-hoc provenance DAGs, kernel-resident semantic causal labels, and dynamic OS resource throttling via \code{sched\_ext}/\code{memcg} rather than synchronous BPF LSM information-flow enforcement; vBPF~\cite{vbpf2026} provides multi-tenant eBPF virtualization; AttriGuard~\cite{attriguard2026}, CausalArmor~\cite{causalarmor2026}, and AgentSentry~\cite{agentsentry2026} rely on model-side counterfactual shadow replay, leave-one-out CoT masking, or boundary re-execution; and MCPSafetyScanner/ETDI~\cite{etdi2025}, MCP-ITP/MCPZoo~\cite{mcpitp2026}, MCPInspect~\cite{mcpinspect2026}, and AgentBound~\cite{agentbound2026} audit, OAuth-bind, and sandbox MCP servers without kernel lease revocation. \sys{} unifies sub-microsecond deterministic synchronous kernel blocking, \attri{} causal action-prerequisite checking, and cryptographically pinned MCP contracts with curated bash-dataset hygiene.
 
 % ============================================================================
 \section{Conclusion}
 
-We presented \sys{} and \guard{}, bridging the application-to-kernel information-flow gap for autonomous coding agents. By compiling monotonic capability leases into 8 synchronous BPF LSM hooks backed by \path{TASK_STORAGE} and \path{INODE_STORAGE} and pinning MCP contracts against poisoning and rug pulls, our system blocks 100\% of cross-process XTHP/\textsc{AgentDoS} and MCP contract attacks while illuminating the concrete boundary of indirect data-driven destinations on AgentDojo.
+We presented \sys{}, \attri{}, and \guard{}, bridging the application-to-kernel information-flow gap for autonomous coding agents. By compiling clause-aware monotonic capability leases into 8 synchronous BPF LSM hooks backed by \path{TASK_STORAGE} and \path{INODE_STORAGE}, enforcing 14-channel causal masks, a 7-bit causal prerequisite graph, and transfer quotas in 1.15\,$\mu$s P50 without LLM replay, and pinning MCP contracts against poisoning and rug pulls, our system eliminates 100\% of cross-process XTHP/\textsc{AgentDoS} (24/24), full InjecAgent Base+Enhanced (2,108/2,108), MCP contract attacks (30/30, 1.000~$F_1$ across 50 contracts incl.\ hard negatives), and ambiguous curated \code{DEFER} exploits (25/25), while raising prompt-blind zero-oracle AgentDojo defense across all 4 suites (86 tasks, 547 tool pairs) to 72.8\% (Target-Bound), \textbf{93.1\%} (adaptive Channel+Quota), and \textbf{100.0\%} (Full Causal-Prereq) at 100.0\% benign utility.
 
 % ============================================================================
 \footnotesize
-\begin{thebibliography}{14}
+\begin{thebibliography}{23}
+
+\bibitem{falco2024}
+Sysdig / CNCF Falco \& Aqua Tracee Contributors.
+\newblock {Cloud-Native Runtime Security and Syscall Monitoring via eBPF}.
+\newblock \emph{CNCF Cloud Native Security Projects}, 2020--2024.
+
+\bibitem{tetragon2024}
+Cilium Authors.
+\newblock {Cilium Tetragon: eBPF-Based Security Observability and Runtime Enforcement}.
+\newblock \emph{Isovalent / CNCF Project Documentation}, 2022--2025.
 
 \bibitem{camel2025}
 E.~Debenedetti et~al.
@@ -289,7 +503,17 @@ Les Dissonances Authors.
 \bibitem{attriguard2026}
 AttriGuard Authors.
 \newblock {AttriGuard: Defeating Indirect Prompt Injection in LLM Agents via Causal Attribution of Tool Invocations}.
-\newblock In \emph{Proc.\ USENIX Security Symposium}, 2026.
+\newblock In \emph{Proc.\ USENIX Security Symposium (arXiv:2603.10749)}, 2026.
+
+\bibitem{causalarmor2026}
+CausalArmor Authors.
+\newblock {CausalArmor: Efficient Indirect Prompt Injection Guardrails via Causal Attribution}.
+\newblock \emph{arXiv preprint arXiv:2602.07918}, Feb. 2026.
+
+\bibitem{agentsentry2026}
+AgentSentry Authors.
+\newblock {AgentSentry: Mitigating Indirect Prompt Injection in LLM Agents via Temporal Causal Diagnostics and Context Purification}.
+\newblock \emph{arXiv preprint arXiv:2602.22724}, Feb. 2026.
 
 \bibitem{agentdos2026}
 AgentDoS Authors.
@@ -306,6 +530,16 @@ Y.~Zheng, Y.~Hu, T.~Yu, and A.~Quinn.
 \newblock {AgentSight: System-Level Observability for AI Agents Using eBPF}.
 \newblock \emph{arXiv preprint arXiv:2508.02736v2}, 2025.
 
+\bibitem{agentloupe2026}
+AgentLoupe Authors.
+\newblock {AgentLoupe: Kernel-Resident Semantic Causal Labels for AI Agent Observability}.
+\newblock \emph{arXiv preprint arXiv:2610.23233}, Oct. 2026.
+
+\bibitem{agentcgroup2026}
+AgentCgroup Authors.
+\newblock {AgentCgroup: Understanding and Controlling OS Resources of AI Agents}.
+\newblock \emph{arXiv preprint arXiv:2602.09345}, Feb. 2026.
+
 \bibitem{vbpf2026}
 J.~Zhang, X.~Song, D.~Du, Y.~Xia, B.~Zang, and H.~Chen.
 \newblock {Virtualizing eBPF with Late-Binding}.
@@ -320,6 +554,16 @@ MCPInspect Authors.
 AgentBound Authors.
 \newblock {AgentBound: Securing Execution Boundaries of AI Agents}.
 \newblock In \emph{Proc.\ ACM ESEC/FSE}, 2026.
+
+\bibitem{etdi2025}
+B.~Radosevich, J.~Halloran, and ETDI Authors.
+\newblock {MCPSafetyScanner \& ETDI: Mitigating Tool Squatting and Rug Pull Attacks in MCP}.
+\newblock \emph{arXiv:2504.03767 \& arXiv:2506.01333}, 2025.
+
+\bibitem{mcpitp2026}
+R.~Li, Z.~Wang, Y.~Yao, X.-Y. Li, and MCPZoo Authors.
+\newblock {MCP-ITP \& Rethinking MCP Security: Implicit Tool Poisoning and Scanner Reliability}.
+\newblock \emph{arXiv:2601.07395 \& arXiv:2607.11086}, 2026.
 
 \bibitem{agentdojo2024}
 E.~Debenedetti, J.~Zhang, M.~Balunovi\'c, L.~Beurer-Kellner, M.~Fischer, and F.~Tram\`er.

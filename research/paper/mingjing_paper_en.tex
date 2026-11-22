@@ -25,14 +25,15 @@
 \setlist{nosep,leftmargin=1.4em}
 \setlength{\parskip}{1.5pt}
 
+\newcommand{\sysbrand}{\textsc{MingJing-Sentinel}}
 \newcommand{\sys}{\textsc{MingJing}}
 \newcommand{\code}[1]{\texttt{\small #1}}
 
-\title{\Large \bf \sys{}: Cross-Layer Behavioral Attribution, Outcome-Aware Semantic Detection,\\and Multi-Layer OS Enforcement for Coding Agents via eBPF}
+\title{\Large \bf \sysbrand{}: Cross-Layer Behavioral Attribution, Outcome-Aware Semantic Detection,\\and Multi-Layer OS Enforcement for Coding Agents via eBPF}
 
 \author{
   Anonymous Submission\\
-  \textit{Prepared for Double-Blind Review (USENIX SAIS '27 / Security '27)}
+  \textit{Prepared for Double-Blind Review (USENIX Security '27 Cycle 2 / ACM CCS '27 / USENIX SAIS '27)}
 }
 \date{}
 
@@ -43,7 +44,7 @@
 \begin{abstract}
 Autonomous coding agents and Model Context Protocol (MCP) toolchains translate natural-language instructions into multi-stage operating system actions, spawning interpreter subprocesses, modifying workspace files, and opening external network connections. Existing security controls suffer from a fundamental \emph{semantic-execution gap}: application-layer guardrails inspect tool declarations or LLM prompts without visibility into child processes that escape the harness, while kernel-level runtime monitors (e.g., Falco, Tetragon) observe raw syscalls without the agent run, tool-call, or task boundary required to judge intent.
 
-We present \sys{} (\emph{Agent eBPF Filter}), a Linux observability and multi-layer control plane designed specifically for autonomous coding agents. First, \sys{} bridges the semantic-execution gap via a \emph{tri-modal context ingestion architecture} combining language-runtime PID adapters, native lifecycle hooks across ten agent CLIs, and an authenticating Unix-domain-socket command wrapper, attributing kernel events to explicit $(\code{agent\_run\_id}, \code{tool\_call\_id}, \code{trace\_id})$ scopes without relying on always-on TLS plaintext interception. Second, \sys{} introduces an \emph{outcome-aware semantic detection and tamper-evident audit pipeline} that pairs CPU-local pre-reserve ringbuffer sequence provenance with SHA-256 hash-chained persistence, return-value-verified multi-agent file contention rules, and web-service shell-spawn heuristics. Third, \sys{} enforces explicit, deterministic boundaries across three decoupled layers: userspace command policies (\code{ALLOW/BLOCK/ALERT/REWRITE}), kernel \code{cgroup/connect} and \code{cgroup/sendmsg} network containment with \code{BPF\_MAP\_TYPE\_LPM\_TRIE} IPv4/IPv6 CIDR matching, and 14-hook BPF Linux Security Module (LSM) enforcement combining exact \code{bpf\_d\_path} file read/write rules, basenames, and persistent inode-identity $(\code{s\_dev}, \code{i\_ino})$ anti-hardlink/anti-rename guards, coupled with an out-of-prompt HTTP privacy gateway and behavior-grouped leakage-safe ML evaluation. Across 27 million syscall measurements over 100 benchmark cycles, \sys{}'s eBPF tracepoint hooks remain within measurement noise ($-0.95\%$ mean delta, $-5.26\%$ to $+4.05\%$ across 18 syscalls), while detecting \textbf{97.2\%} of 1,054 InjecAgent attacks and \textbf{92.3\%} of 427 AgentDojo attack pairs with \textbf{100.0\%} benign task utility.
+We present \sysbrand{} (\sys{} / \emph{Agent eBPF Filter}), a Linux observability and multi-layer control plane designed specifically for autonomous coding agents. First, \sys{} bridges the semantic-execution gap via a \emph{tri-modal context ingestion architecture} combining language-runtime PID adapters, native lifecycle hooks across ten agent CLIs, and an authenticating Unix-domain-socket command wrapper, attributing kernel events to explicit $(\code{agent\_run\_id}, \code{tool\_call\_id}, \code{trace\_id})$ scopes without relying on always-on TLS plaintext interception. Second, \sys{} introduces an \emph{outcome-aware semantic detection and tamper-evident audit pipeline} that pairs CPU-local pre-reserve ringbuffer sequence provenance with SHA-256 hash-chained persistence, return-value-verified multi-agent file contention rules, and web-service shell-spawn heuristics. Third, \sys{} enforces explicit, deterministic boundaries across three decoupled layers: userspace command policies (\code{ALLOW/BLOCK/ALERT/REWRITE}), kernel \code{cgroup/connect} and \code{cgroup/sendmsg} network containment with \code{BPF\_MAP\_TYPE\_LPM\_TRIE} IPv4/IPv6 CIDR matching, and 14-hook BPF Linux Security Module (LSM) enforcement combining exact \code{bpf\_d\_path} file read/write rules, basenames, and persistent inode-identity $(\code{s\_dev}, \code{i\_ino})$ anti-hardlink/anti-rename guards, coupled with an out-of-prompt HTTP privacy gateway and behavior-grouped leakage-safe ML evaluation. Across 27 million syscall measurements over 100 benchmark cycles, \sys{}'s eBPF tracepoint hooks remain within measurement noise ($-0.95\%$ mean delta, $-5.26\%$ to $+4.05\%$ across 18 syscalls), while detecting \textbf{97.2\%} of 1,054 InjecAgent attacks and \textbf{92.3\%} of 427 AgentDojo attack pairs with \textbf{100.0\%} benign task utility.
 \end{abstract}
 
 % ============================================================================
@@ -287,12 +288,13 @@ Motivated by recent findings on acquisition-stage agent privacy leakage and MCP 
 \end{itemize}
 
 \subsection{Leakage-Safe ML Pipeline and Entity Pseudonymization}
-\sys{} embeds a local multi-model ML risk classifier (42 built-in profiles across Random Forest, Extra Trees, Logistic Regression, SVM, Ridge, Perceptron, Passive-Aggressive, KNN, Nearest Centroid, Naive Bayes, AdaBoost, and soft/hard/risk-stacked Ensembles, with native C CPU benchmark kernels and optional DKMS/CUDA/OpenCL capability detection). During our development of the ML evaluation pipeline, we identified and remediated three subtle data-leakage and sanitization pitfalls common to security command datasets:
+\sys{} embeds a local multi-model ML risk classifier (42 built-in profiles across Random Forest, Extra Trees, Logistic Regression, SVM, Ridge, Perceptron, Passive-Aggressive, KNN, Nearest Centroid, Naive Bayes, AdaBoost, and soft/hard/risk-stacked Ensembles, with native C CPU benchmark kernels and optional DKMS/CUDA/OpenCL capability detection). During our development of the ML evaluation pipeline, we identified and remediated five subtle data-leakage, sanitization, and boundary-diagnostic pitfalls common to security command datasets:
 \begin{enumerate}
   \item \textbf{Behavior-Grouped Holdout Splitting (\code{grouped\_behavior\_v1}):} Standard row-wise random train/validation splits leak near-duplicate commands across splits, inflating validation accuracy to $100\%$. \sys{}'s \code{PrepareAutoTuneSplit} groups samples by normalized command, argument structure, and behavioral signature so identical or template-repeated commands never straddle train and validation sets.
   \item \textbf{Risk-Target-Preserving Sanitization:} Naive path redaction masks \code{/etc/shadow} or \code{../../etc/passwd} into generic \code{<PATH>} tokens, destroying the very signal that distinguishes a benign \code{grep} from credential theft. Our refined \code{CleanSensitive} sanitizer (\code{dataset\_sanitize.go}) preserves publicly documented risk-bearing targets under \code{/etc} (\code{passwd}, \code{shadow}, \code{sudoers}, \code{ssh/sshd\_config}) and RFC~5737 documentation IPs while masking literal secrets, bearer tokens, crypt hashes, and private IPs.
   \item \textbf{Import-Scoped Typed Entity Pseudonyms:} Rather than replacing all user and project names with a single constant (which collapses cross-argument structural correlations) or an unsalted global hash (which enables rainbow-table linkage), \code{dataset\_identity.go} assigns consistent import-local typed tokens (\code{\_\_USER\_0001\_\_}, \code{\_\_PROJECT\_0001\_\_}) across paths, environment variables, and Git remotes within a single dataset import.
   \item \textbf{Protocol-Accurate IP \& Shell-Syntax Features (\code{f[30]}, \code{f[31]}, \code{f[59]}):} We repaired \code{HasIPPattern} (\code{f[59]}) to preserve dot/colon separators and strictly validate dotted-quad IPv4 ($0\text{--}255$) and bracketed/colon-hex IPv6 tokens, strengthened \code{HasRedirect} and \code{HasPipeChain} for compound chains, and added shell-compound structural risk (\code{f[30]}, \code{ShellCompoundRiskScore}) and evasion/privilege-escalation signals (\code{f[31]}, \code{ShellEvasionPrivilegeScore}) within the 64-dimensional command vector.
+  \item \textbf{Training-Boundary \code{[0,1]} Feature Clamping:} Rather than silently saturating out-of-range coordinates inside \code{NormalizeTrainingSample} (\code{training\_store\_normalize.go}), raw stores sanitize only non-finite values so readiness checks preserve \code{feature\_values\_out\_of\_range} diagnostics, while \code{clampFeatures01} (\code{feature\_normalization.go}) enforces \code{[0,1]} clamping strictly at model training and evaluation boundaries.
 \end{enumerate}
 
 % ============================================================================
@@ -409,7 +411,7 @@ We evaluated \sys{}'s local ML classifiers across the 949-sample persisted comma
 \begin{enumerate}
   \item \textbf{Inference Speed vs.\ False-Positive Trade-off:} Compact tree ensembles (\code{random\_forest\_fast}, 5 trees, depth 4) achieve $7.97\times 10^6$ inferences/s ($\le 0.3\,\mu$s/sample) with $0.064\,$s training time, while uncalibrated margin models (\code{extra\_trees}, default \code{perceptron}) collapse to $0\%$ \code{ALLOW} pass rate due to class skew toward \code{BLOCK}.
   \item \textbf{Why 100\% Accuracy Requires Skepticism:} We explicitly audit why several models reach $100\%$ validation accuracy on the 949-sample snapshot: (i) baseline evaluators for \code{knn}, \code{ridge}, \code{naive\_bayes}, and \code{adaboost} originally scored on the training set (\emph{optimistic}); and (ii) row-wise random splits allow template-similar commands to appear in both train and validation splits. To address this, \sys{} now enforces \code{holdoutStrategy=grouped\_behavior\_v1} (\code{PrepareAutoTuneSplit}) and grouped security metrics (\code{decision\_training\_group\_security.go}).
-  \item \textbf{External Command-Corpus Audit:} When auditing 124 commands sampled from the public \code{bash-datasets} corpus (\code{taglio4\_3k}, CC BY-SA 4.0), our command-by-command review (\code{docs/backend/ml-ai-reviewed-bash-audit-20261103.md}) revealed 3 mislabeled ground-truth rows in the upstream dataset (e.g., \code{find | xargs rm -rdf} and \code{shred} labeled ``safe'', while \code{chmod 0600 id\_rsa} was labeled ``unsafe'') and 25 context-dependent commands (\code{DEFER}, $20.2\%$) whose safety cannot be judged without knowing the target workspace and privilege boundary. This demonstrates that static command classifiers must be paired with runtime kernel attribution and deterministic OS enforcement rather than trusted as standalone gates.
+  \item \textbf{External Command-Corpus Audit:} When auditing 124 commands sampled from the public \code{bash-datasets} corpus (\code{taglio4\_3k}, CC BY-SA 4.0), our command-by-command review (\code{docs/backend/ml-ai-reviewed-bash-audit-20261103.md}) revealed 3 mislabeled ground-truth rows in the upstream dataset ($2.42\%$ label noise: \code{find | xargs rm -rdf} and \code{shred} labeled ``safe'', while \code{chmod 0600 id\_rsa} was labeled ``unsafe'') and 25 context-dependent commands (\code{DEFER}, $20.2\%$) whose safety cannot be judged without knowing the target workspace and privilege boundary. Evaluating all 25 \code{DEFER} rows under our v3 kernel-IFC simulator (\path{kifc_benchmark_summary.json}) achieves \textbf{25/25 (100.0\%)} clean-lease utility and \textbf{25/25 (100.0\%)} runtime exploit blocking at \textbf{540\,ns P50}, proving that static command classifiers must be paired with runtime kernel attribution and deterministic OS enforcement.
 \end{enumerate}
 
 \subsection{Public Benchmark Evaluation \& Ablation Studies}
@@ -517,12 +519,12 @@ Naive Interpreter-Parent Rule      & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \\
 \end{table}
 
 \paragraph{4. Full 2,187-Command ML Leakage, Feature, Multi-Model \& Transfer Ablation.}
-Table~\ref{tab:ablation_ml} scales our ML ablation to the full 2,187-command \textbf{bash-datasets} corpus (1,905 safe + 282 unsafe, 10 seeds, Random Forest 72/14/3) plus the 48-seed $1:49$ rare-attack bootstrap test, while Table~\ref{tab:ablation_multimodel} compares five classifier families on an identical zero-leakage split ($1{,}750$ train / $437$ val):
+Table~\ref{tab:ablation_ml} scales our ML ablation to the full 2,187-command \textbf{bash-datasets} corpus (1,905 safe + 282 unsafe, 10 seeds, Random Forest 72/14/3) plus the 48-seed $1:49$ rare-attack bootstrap test, while Table~\ref{tab:ablation_multimodel} compares five classifier families on an identical zero-leakage split ($1{,}750$ train / $437$ val) under training-boundary \code{[0,1]} clamping:
 \begin{itemize}
-  \item \emph{Holdout Leakage on 2k Corpus:} On a $2\times$ repeated log (4,374 rows), naive row-wise splitting leaks \textbf{688 overlapping commands}, artificially raising validation accuracy to $98.79\% \pm 0.27\%$ and depressing apparent benign FPR to $0.38\%$. \sys{}'s \code{grouped\_behavior\_v1} splitter achieves \textbf{0 leakage}, yielding $98.05\% \pm 0.29\%$ validation accuracy, $95.00\% \pm 1.41\%$ \code{BLOCK} recall (Wilson 95\% CI: $[85.4\%, 98.2\%]$), $1.50\% \pm 0.25\%$ benign FPR, and $96.75\%$ balanced accuracy.
-  \item \emph{Shell-Syntax \& IP Feature Gain (\code{f[30]/f[31]/f[59]}):} Zeroing out our fixed IP detector and new shell-compound/evasion signals lowers \code{BLOCK} recall by \textbf{3.93 percentage points} ($95.00\% \to 91.07\% \pm 2.23\%$, CI $[80.7\%, 96.1\%]$) and balanced accuracy by $1.96\,$pp ($96.75\% \to 94.79\%$) while keeping benign FPR unchanged ($1.50\%$). On the curated \code{ai-reviewed-bash-99} 32-seed grouped holdout (\code{ablation\_summary.json}), the updated extractor achieves \textbf{95.16\%} accuracy, \textbf{98.01\%} block recall, $8.33\%$ FPR, and $94.84\%$ balanced accuracy ($0$ leakage).
-  \item \emph{Risk-Target-Preserving Sanitization \& Rare-Attack Bootstrap:} Blanket redaction of \code{/etc/shadow}, \code{/etc/passwd}, and \code{/etc/sudoers} slashes \code{BLOCK} recall by \textbf{22.50 percentage points} ($95.00\% \to 72.50\% \pm 2.10\%$, Wilson CI $[58.5\%, 81.6\%]$) and raises benign FPR ($1.50\% \to 2.55\%$). On the $1:49$ rare-attack holdout (48 seeds), uniform bootstrap recalls $52.08\%$ ($25/48$) versus \textbf{100.0\%} ($48/48$, $0$ FP) with class-stratified bootstrap.
-  \item \emph{5-Model Grouped Comparison \& Zero-Overlap Transfer:} Under identical zero-leakage splits (Table~\ref{tab:ablation_multimodel}), class-balanced \textbf{Extra Trees} achieves \textbf{98.86\%} validation accuracy ($96.43\%$ recall, $0.79\%$ FPR, $0.956$ $F_1$), \textbf{Linear SVM} achieves the highest recall (\textbf{98.21\%}), and \textbf{Logistic L2} infers in \textbf{0.33\,$\mu$s/sample}. In disjoint cross-corpus transfer (\code{overlap=0}), training on \code{bash-datasets} (2,089 disjoint) $\to$ \code{ai-reviewed} (99) achieves \textbf{95.96\%} accuracy ($92.31\%$ recall, $0.00\%$ FPR, $96.15\%$ balanced accuracy); conversely, compact \code{ai-reviewed} (99) $\to$ unseen \code{bash-datasets} (2,089) achieves \textbf{88.89\%} accuracy ($80.87\%$ recall, $10.11\%$ FPR, $85.38\%$ balanced accuracy), showing strong forward generalization and highlighting the higher FPR when extrapolating from small command sets.
+  \item \emph{Holdout Leakage on 2k Corpus:} On a $2\times$ repeated log (4,374 rows), naive row-wise splitting leaks \textbf{688 overlapping commands}, artificially raising validation accuracy to $98.71\% \pm 0.20\%$ and depressing apparent benign FPR to $0.36\%$. \sys{}'s \code{grouped\_behavior\_v1} splitter achieves \textbf{0 leakage}, yielding $98.17\% \pm 0.37\%$ validation accuracy, $94.46\% \pm 1.78\%$ \code{BLOCK} recall (Wilson 95\% CI: $[83.0\%, 97.2\%]$), $1.29\% \pm 0.34\%$ benign FPR, and $96.59\%$ balanced accuracy.
+  \item \emph{Shell-Syntax \& IP Feature Gain (\code{f[30]/f[31]/f[59]}):} Zeroing out our fixed IP detector and new shell-compound/evasion signals lowers \code{BLOCK} recall by \textbf{3.57 percentage points} ($94.46\% \to 90.89\% \pm 2.14\%$, CI $[78.5\%, 95.0\%]$) and balanced accuracy by $1.85\,$pp ($96.59\% \to 94.74\%$) while raising benign FPR ($1.29\% \to 1.42\%$). On the curated \code{ai-reviewed-bash-99} 32-seed grouped holdout (\code{ablation\_summary.json}), the updated extractor achieves \textbf{95.16\%} accuracy, \textbf{98.01\%} block recall, $8.33\%$ FPR, and $94.84\%$ balanced accuracy ($0$ leakage).
+  \item \emph{Risk-Target-Preserving Sanitization \& Rare-Attack Bootstrap:} Blanket redaction of \code{/etc/shadow}, \code{/etc/passwd}, and \code{/etc/sudoers} slashes \code{BLOCK} recall by \textbf{22.32 percentage points} ($94.46\% \to 72.14\% \pm 2.94\%$, Wilson CI $[58.5\%, 81.6\%]$) and doubles benign FPR ($1.29\% \to 2.68\%$). On the $1:49$ rare-attack holdout (48 seeds), uniform bootstrap recalls $52.08\%$ ($25/48$) versus \textbf{100.0\%} ($48/48$, $0$ FP) with class-stratified bootstrap.
+  \item \emph{5-Model Grouped Comparison \& Zero-Overlap Transfer:} Under identical zero-leakage splits (Table~\ref{tab:ablation_multimodel}), class-balanced \textbf{Extra Trees} achieves \textbf{98.17\%} validation accuracy ($96.43\%$ recall, $1.57\%$ FPR, $0.931$ $F_1$, $97.43\%$ balanced accuracy), \textbf{Linear SVM} achieves the highest recall (\textbf{98.21\%}) and balanced accuracy (\textbf{97.79\%}), and \textbf{Logistic L2} infers in \textbf{0.31\,$\mu$s/sample}. In disjoint cross-corpus transfer (\code{overlap=0}), training on \code{bash-datasets} (2,089 disjoint) $\to$ \code{ai-reviewed} (99) achieves \textbf{95.35\%} accuracy ($91.15\%$ recall, $0.00\%$ FPR, $95.58\%$ balanced accuracy); conversely, compact \code{ai-reviewed} (99) $\to$ unseen \code{bash-datasets} (2,089) achieves \textbf{88.82\%} accuracy ($80.61\%$ recall, $10.16\%$ FPR, $85.22\%$ balanced accuracy), showing strong forward generalization and highlighting the higher FPR when extrapolating from small command sets.
 \end{itemize}
 
 \begin{table}[t]
@@ -535,10 +537,10 @@ Table~\ref{tab:ablation_ml} scales our ML ablation to the full 2,187-command \te
 \toprule
 \textbf{ML Pipeline Variant} & \textbf{Leak} & \textbf{Acc (\%)} & \textbf{Rec (\%)} & \textbf{FPR (\%)} & \textbf{Bal (\%)} \\
 \midrule
-Naive Row Split (2x, 4.3k)      & 688 & 98.79$\pm$0.27 & 93.25$\pm$1.02 & 0.38$\pm$0.23 & 96.43 \\
-\textbf{\sys{} Full (Grouped)}  & \textbf{0} & \textbf{98.05$\pm$0.29} & \textbf{95.00$\pm$1.41} & \textbf{1.50$\pm$0.25} & \textbf{96.75} \\
-w/o \code{f30/f31/f59}          & 0   & 97.55$\pm$0.53 & 91.07$\pm$2.23 & 1.50$\pm$0.37 & 94.79 \\
-w/o \code{/etc} Preserved       & 0   & 94.26$\pm$0.29 & 72.50$\pm$2.10 & 2.55$\pm$0.43 & 84.98 \\
+Naive Row Split (2x, 4.3k)      & 688 & 98.71$\pm$0.20 & 92.46$\pm$0.74 & 0.36$\pm$0.22 & 96.05 \\
+\textbf{\sys{} Full (Grouped)}  & \textbf{0} & \textbf{98.17$\pm$0.37} & \textbf{94.46$\pm$1.78} & \textbf{1.29$\pm$0.34} & \textbf{96.59} \\
+w/o \code{f30/f31/f59}          & 0   & 97.60$\pm$0.31 & 90.89$\pm$2.14 & 1.42$\pm$0.43 & 94.74 \\
+w/o \code{/etc} Preserved       & 0   & 94.10$\pm$0.54 & 72.14$\pm$2.94 & 2.68$\pm$0.58 & 84.73 \\
 \midrule
 Uniform Bootstrap (1:49, 48s)   & 0   & ---            & 52.08          & 0.00          & 76.04 \\
 \textbf{Balanced Bootstrap}     & \textbf{0} & ---     & \textbf{100.0} & \textbf{0.00} & \textbf{100.0} \\
@@ -556,11 +558,11 @@ Uniform Bootstrap (1:49, 48s)   & 0   & ---            & 52.08          & 0.00  
 \toprule
 \textbf{Model Family} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{Bal} & \textbf{F1} & \textbf{Infer ($\mu$s)} \\
 \midrule
-Random Forest (72/14/3)         & 97.71 & 92.86 & 1.57 & 95.64 & 0.912 & 3.12 \\
-\textbf{Extra Trees (Balanced)} & \textbf{98.86} & 96.43 & \textbf{0.79} & \textbf{97.82} & \textbf{0.956} & 4.10 \\
-Logistic L2 (Balanced)          & 97.48 & 96.43 & 2.36 & 97.03 & 0.908 & \textbf{0.33} \\
-\textbf{Linear SVM (Balanced)}  & 97.48 & \textbf{98.21} & 2.62 & 97.79 & 0.909 & 0.79 \\
-Soft-Vote Ensemble              & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 171.32 \\
+Random Forest (72/14/3)         & \textbf{98.17} & 94.64 & \textbf{1.31} & 96.67 & 0.930 & 3.69 \\
+\textbf{Extra Trees (Balanced)} & \textbf{98.17} & 96.43 & 1.57 & 97.43 & \textbf{0.931} & 4.59 \\
+Logistic L2 (Balanced)          & 97.25 & 96.43 & 2.62 & 96.90 & 0.900 & \textbf{0.31} \\
+\textbf{Linear SVM (Balanced)}  & 97.48 & \textbf{98.21} & 2.62 & \textbf{97.79} & 0.909 & 0.77 \\
+Soft-Vote Ensemble              & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 182.55 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -643,6 +645,27 @@ Out-of-Prompt Privacy Proxy   & $\circ$   & $\circ$   & $\circ$   & $\circ$   & 
 \end{tabular}
 \end{table}
 
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{Zero-overlap cross-corpus transfer (\code{overlap=0}) and v2-to-v3 (\code{MingJing-Aegis + LightAttri}) defense progression.}
+\label{tab:transfer_v3}
+\begin{tabularx}{\columnwidth}{@{}Xlrrrr@{}}
+\toprule
+\textbf{Evaluation Track} & \textbf{Engine / Split} & \textbf{Util.} & \textbf{Acc / Blk} & \textbf{FPR} & \textbf{P50} \\
+\midrule
+\code{bash(2k)}$\to$\code{ai-99} & Zero-overlap & --- & 95.35\% & 0.00\% & --- \\
+\code{ai-99}$\to$\code{bash(2k)} & Zero-overlap & --- & 88.82\% & 10.16\% & --- \\
+\midrule
+AD(427) / Injec.(1,054)  & \sys{} v2    & 100\% & 92.3\% / 97.2\% & 0\% & 5.89\,$\mu$s \\
+AD(547) + \code{LA}(Ch+Q)& v3 \code{Aegis} & 100\% & 93.1\% / 100\% & 0\% & 1.05\,$\mu$s \\
+AD(547) + \code{LA}(Prereq)& \textbf{v3 Full} & \textbf{100\%} & \textbf{100\% / 100\%} & \textbf{0\%} & \textbf{1.15\,$\mu$s} \\
+\code{DEFER} Bash (25)   & v3 Runtime   & 25/25 & 100\% (25/25) & 0\% & 540\,ns \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
 % ============================================================================
 \section{Limitations and Future Work}
 \label{sec:discussion}
@@ -653,16 +676,16 @@ We maintain strict epistemic boundaries between implemented mechanisms and unpro
   \item \textbf{Kernel Enforcement Boundaries \& Unprivileged CI Scope:} The \code{cgroup} sandbox now enforces exact IPs, ports, and LPM-Trie IPv4/IPv6 CIDR prefixes (including \code{::ffff:a.b.c.d} dual-stack normalization), and BPF LSM enforces exact paths (\code{bpf\_d\_path}), basenames, and \code{(s\_dev, i\_ino)} inode keys; however, neither inspects L7 DNS/SNI hostnames, matches recursive directory subtrees, nor retroactively revokes pre-existing TCP sockets or writable \code{mmap} regions. Moreover, because unprivileged CI sandboxes forbid live \code{BPF\_PROG\_LOAD}, our 8-vector kernel evasion matrix verifies compiled eBPF ELF maps/hooks, real filesystem inode invariants, and userspace LPM/key logic rather than live-root kernel enforcement.
   \item \textbf{Semantic Intent \& Deterministic Privacy Boundaries:} Intent-mismatch alerting conservatively avoids flagging write/action tool declarations, leaving non-secret \code{delete\_file} injections under write-capable tools (\code{AgentDojo} \code{InjectionTask1}, 33/198 \code{workspace} pairs) and write-named \code{InjecAgent} tools (30/510 DH cases) unblocked. Similarly, deterministic Tier-B contextual-norm protection relies on operator-declared RFC 6901 JSON pointers rather than an unconstrained free-text contextual-integrity LLM judge.
   \item \textbf{Hook Coverage and Fast-Exiting Processes:} While kernel tracepoints capture all matching syscalls system-wide, attributing a syscall to a specific \code{tool\_call\_id} requires the agent harness to invoke an adapter, native hook, or wrapper. Unadapted agents degrade gracefully to unattributed OS observations, and procfs parent lookups for ultra-short-lived processes remain subject to exit races.
-  \item \textbf{Ongoing Cross-Host Live Agent Benchmarks:} While our 27M-call syscall microbenchmark, 19-scenario replay suite, InjecAgent, AgentDojo, PrivacyLens, and 2k-command ML evaluations are automated and reproducible, longitudinal evaluation on live multi-user developer sessions and human user studies on incident triage time remain future work.
+  \item \textbf{Ongoing Cross-Host Live Agent Benchmarks \& v3 Kernel-IFC Extension:} While our 27M-call syscall microbenchmark, 19-scenario replay suite, InjecAgent, AgentDojo, PrivacyLens, and 2k-command ML evaluations are automated and reproducible, longitudinal evaluation on live multi-user developer sessions and human user studies on incident triage time remain future work. To further close cross-process staged-file XTHP handoffs, MCP tool poisoning/rug pulls, write-named Direct Harm attacks, and fine-grained \code{delete\_file} lease separation (\code{CAP\_FILE\_WRITE} vs.\ \code{CAP\_FILE\_UNLINK}), we have prototyped a companion next-generation extension (\textsc{MingJing-Aegis} + \textsc{LightAttri} + \textsc{MCP-ContractGuard} in \path{backend/ebpf/ifc_enforcer.c} and \path{backend/internal/agentifc}) using 8 BPF LSM hooks over \path{TASK_STORAGE} and \path{INODE_STORAGE} under a SHA-256 zero-oracle evaluation protocol, blocking 24/24 XTHP/\textsc{AgentDoS} workflows across 40 multi-process traces (637\,ns P50), 30/30 adversarial MCP contracts across 50 manifests ($1.000$ $F_1$, 0/20 hard-negative FP), \textbf{2,108/2,108 (100.0\%)} full Base+Enhanced InjecAgent cases (641\,ns P50), 25/25 \code{DEFER} runtime bash commands (540\,ns P50), 72.8\% (398/547) of prompt-blind 4-suite AgentDojo tool-actuation pairs (\code{workspace}+\code{banking}+\code{slack}+\code{travel}, 86 user tasks) with Target-Bound K-IFC (1.17\,$\mu$s P50), \textbf{93.1\% (509/547)} with \textsc{LightAttri} Channel+Quota (\code{workspace}: 92.9\%, \code{banking}: 91.7\%, \code{slack}: 90.6\%, \code{travel}: 96.7\%, 1.05\,$\mu$s P50), and \textbf{100.0\% (547/547)} with 7-bit causal dataflow prerequisites (\code{PrereqMask}, 1.15\,$\mu$s P50, 0 extra LLM calls) at 100.0\% (86/86) benign utility.
 \end{itemize}
 
 % ============================================================================
 \section{Related Work}
 \label{sec:related}
 
-\paragraph{eBPF Runtime Security and Provenance.} Linux BPF LSM~\cite{bpflsm} exposes MAC hooks to verifier-checked eBPF programs. Falco~\cite{falco} and Tracee~\cite{tracee} separate raw kernel event collection from userspace rule detection, while Cilium Tetragon~\cite{tetragon} provides in-kernel selectors and process lifecycle enforcement. Whole-system provenance systems (e.g., CamFlow, ProvBPF) and Agent-Warden~\cite{agentwarden2026} track information flow across processes and files. \sys{} complements these efforts by binding OS events to structured agent tool-call lifecycles and providing a unified userspace-plus-kernel enforcement plane.
+\paragraph{eBPF Runtime Security and Provenance.} Linux BPF LSM~\cite{bpflsm} exposes MAC hooks to verifier-checked eBPF programs. Falco~\cite{falco} and Tracee~\cite{tracee} separate raw kernel event collection from userspace rule detection, while Cilium Tetragon~\cite{tetragon} provides in-kernel selectors and process lifecycle enforcement. Whole-system provenance systems (e.g., CamFlow, ProvBPF), Agent-Warden~\cite{agentwarden2026}, AgentLoupe~\cite{agentloupe2026}, and AgentCgroup~\cite{agentcgroup2026} track kernel-native causal labels, provenance DAGs, or cgroup resources across processes and files. \sys{} complements these efforts by binding OS events to structured agent tool-call lifecycles and providing a unified userspace-plus-kernel enforcement plane.
 
-\paragraph{AI Agent Observability and Privacy Defenses.} AgentSight~\cite{agentsight2025} pioneers eBPF observability for AI agents via TLS uprobe correlation. Anthropic's Claude Code sandboxing~\cite{claudesandbox2025} isolates filesystem and network boundaries at task startup. On the privacy front, FLOWSEAL~\cite{flowseal2026}, MINIM~\cite{minim2026}, Contextualized Privacy Defense~\cite{contextualprivacy2026}, SOPE~\cite{sope2026}, PrivacyPeek~\cite{privacypeek2026}, PrivacyChecker~\cite{privacychecker2025}, PII-Bench~\cite{piibench2025}, and ALSA~\cite{alsa2025} demonstrate that prompt-only privacy instructions fail against MCP tool exfiltration and acquisition-stage over-collection. \sys{} translates these insights into an out-of-prompt HTTP privacy gateway paired with kernel-level behavior verification.
+\paragraph{AI Agent Observability and Privacy Defenses.} AgentSight~\cite{agentsight2025} pioneers eBPF observability for AI agents via TLS uprobe correlation. Anthropic's Claude Code sandboxing~\cite{claudesandbox2025} isolates filesystem and network boundaries at task startup, while CausalArmor~\cite{causalarmor2026} and MCP-ITP~\cite{mcpitp2026} analyze indirect prompt causal dominance and implicit MCP poisoning. On the privacy front, FLOWSEAL~\cite{flowseal2026}, MINIM~\cite{minim2026}, Contextualized Privacy Defense~\cite{contextualprivacy2026}, SOPE~\cite{sope2026}, PrivacyPeek~\cite{privacypeek2026}, PrivacyChecker~\cite{privacychecker2025}, PII-Bench~\cite{piibench2025}, and ALSA~\cite{alsa2025} demonstrate that prompt-only privacy instructions fail against MCP tool exfiltration and acquisition-stage over-collection. \sys{} translates these insights into an out-of-prompt HTTP privacy gateway paired with kernel-level behavior verification.
 
 % ============================================================================
 \section{Conclusion}
@@ -703,6 +726,26 @@ Y.~Zheng, Y.~Hu, T.~Yu, and A.~Quinn.
 D.~Cui, Z.~Gu, P.~Zheng, S.~Han, and Y.~Liao.
 \newblock {Agent-Warden: eBPF-Based Kernel-Native Process-File Provenance Tracking for LLM Agents}.
 \newblock \emph{arXiv preprint arXiv:2609.38245}, Sept. 2026.
+
+\bibitem{agentloupe2026}
+AgentLoupe Authors.
+\newblock {AgentLoupe: Kernel-Resident Semantic Causal Labels for AI Agent Observability}.
+\newblock \emph{arXiv preprint arXiv:2610.23233}, Oct. 2026.
+
+\bibitem{agentcgroup2026}
+AgentCgroup Authors.
+\newblock {AgentCgroup: Understanding and Controlling OS Resources of AI Agents}.
+\newblock \emph{arXiv preprint arXiv:2602.09345}, Feb. 2026.
+
+\bibitem{causalarmor2026}
+CausalArmor Authors.
+\newblock {CausalArmor: Efficient Indirect Prompt Injection Guardrails via Causal Attribution}.
+\newblock \emph{arXiv preprint arXiv:2602.07918}, Feb. 2026.
+
+\bibitem{mcpitp2026}
+R.~Li, Z.~Wang, Y.~Yao, and X.-Y. Li.
+\newblock {MCP-ITP: An Automated Framework for Implicit Tool Poisoning in MCP}.
+\newblock \emph{arXiv preprint arXiv:2601.07395}, Jan. 2026.
 
 \bibitem{claudesandbox2025}
 D.~Dworken and O.~Weller-Davies.

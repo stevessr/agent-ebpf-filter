@@ -5,7 +5,70 @@
 % 适用投递目标：《信息安全学报》《软件学报》《计算机研究与发展》及竞赛学术论文附件
 % 编译方式：xelatex mingjing_paper_zh.tex
 % ============================================================================
-\documentclass[UTF8,a4paper,zihao=-4,twocolumn]{ctexart}
+\documentclass[UTF8,a4paper,zihao=-4,twocolumn,fontset=none]{ctexart}
+
+% 跨平台可移植中文字体配置（避免 Linux 默认 Fandol 字体缺失 /ToUnicode CMap 导致复制乱码）
+\IfFontExistsTF{Source Han Serif CN}{
+  \IfFontExistsTF{FZKai-Z03}{
+    \setCJKmainfont{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold},ItalicFont={FZKai-Z03}]
+  }{
+    \setCJKmainfont{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold},AutoFakeSlant=0.18]
+  }
+  \setCJKfamilyfont{zhsong}{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold}]
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \IfFontExistsTF{AR PL UKai CN}{
+      \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold},ItalicFont={AR PL UKai CN}]
+    }{
+      \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold},AutoFakeSlant=0.18]
+    }
+    \setCJKfamilyfont{zhsong}{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold}]
+  }{
+    \setCJKmainfont{AR PL UMing CN}[AutoFakeBold=2.0]
+    \setCJKfamilyfont{zhsong}{AR PL UMing CN}[AutoFakeBold=2.0]
+  }
+}
+\IfFontExistsTF{Source Han Sans CN}{
+  \setCJKsansfont{Source Han Sans CN}[BoldFont={Source Han Sans CN Bold}]
+  \setCJKfamilyfont{zhhei}{Source Han Sans CN}[BoldFont={Source Han Sans CN Bold}]
+}{
+  \IfFontExistsTF{Noto Sans CJK SC}{
+    \setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+    \setCJKfamilyfont{zhhei}{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+  }{
+    \setCJKsansfont{WenQuanYi Micro Hei}[AutoFakeBold=2.0]
+    \setCJKfamilyfont{zhhei}{WenQuanYi Micro Hei}[AutoFakeBold=2.0]
+  }
+}
+\IfFontExistsTF{WenQuanYi Micro Hei Mono}{
+  \setCJKmonofont{WenQuanYi Micro Hei Mono}
+}{
+  \IfFontExistsTF{Noto Sans Mono CJK SC}{
+    \setCJKmonofont{Noto Sans Mono CJK SC}
+  }{}
+}
+\IfFontExistsTF{FZKai-Z03}{
+  \setCJKfamilyfont{zhkai}{FZKai-Z03}[AutoFakeBold=2.0]
+}{
+  \IfFontExistsTF{AR PL UKai CN}{
+    \setCJKfamilyfont{zhkai}{AR PL UKai CN}[AutoFakeBold=2.0]
+  }{
+    \setCJKfamilyfont{zhkai}{Noto Serif CJK SC}
+  }
+}
+\IfFontExistsTF{FZFangSong-Z02}{
+  \setCJKfamilyfont{zhfs}{FZFangSong-Z02}[AutoFakeBold=2.0]
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \setCJKfamilyfont{zhfs}{Noto Serif CJK SC Light}
+  }{
+    \setCJKfamilyfont{zhfs}{AR PL UMing CN}
+  }
+}
+\providecommand{\songti}{\CJKfamily{zhsong}}
+\providecommand{\heiti}{\CJKfamily{zhhei}}
+\providecommand{\kaishu}{\CJKfamily{zhkai}}
+\providecommand{\fangsong}{\CJKfamily{zhfs}}
 
 \usepackage[top=2.2cm,bottom=2.2cm,left=1.9cm,right=1.9cm,columnsep=0.65cm]{geometry}
 \usepackage{amsmath,amssymb}
@@ -22,7 +85,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
-\fancyhead[L]{\zihao{-5}\songti 明镜高悬（MingJing）：基于 eBPF 的智能体跨层行为归因与多层安全控制}
+\fancyhead[L]{\zihao{-5}\songti 明镜·玄枢（MingJing-Sentinel）：基于 eBPF 的智能体跨层行为归因与多层安全控制}
 \fancyhead[R]{\zihao{-5}\songti 学术论文稿（2026年11月修订版）}
 \fancyfoot[C]{\zihao{5}\thepage}
 
@@ -34,7 +97,7 @@
 
 \newcommand{\code}[1]{\texttt{\small #1}}
 
-\title{\heiti\zihao{3} 明镜高悬：基于 eBPF 的自主编程智能体跨层行为归因、\\结果感知语义检测与多层内核强制控制方法}
+\title{\heiti\zihao{3} 明镜·玄枢（MingJing-Sentinel）：基于 eBPF 的自主编程智能体\\跨层行为归因、结果感知语义检测与多层内核强制控制方法}
 
 \author{\songti\zihao{-4} 匿名作者 / 项目研究组\\
 \zihao{5}\textit{（投稿《信息安全学报》/《软件学报》专刊及双盲审稿预备稿）}}
@@ -48,7 +111,7 @@
 \noindent
 基于大语言模型（LLM）的自主编程智能体（如 Claude Code、Codex、Gemini CLI）与模型上下文协议（MCP）工具链能够将自然语言指令转化为跨解释器、Shell、构建工具与外部网络的复杂操作系统动作。然而，现有防护体系存在显著的\textbf{“语义—执行鸿沟”（Semantic-Execution Gap）}：应用层护栏仅检查工具调用声明或提示词，无法观测脱离运行时框架的派生子进程；而传统 eBPF 内核监控工具（如 Falco、Tetragon）仅捕获系统调用事实，缺乏智能体运行（\code{agent\_run\_id}）与工具调用（\code{tool\_call\_id}）的语义边界，且在多智能体并发调用同名程序时极易产生误归因。
 
-针对上述挑战，本文设计、实现并评估了面向 Linux 研发环境的智能体行为观测与多层安全控制系统——\textbf{明镜高悬（MingJing / Agent eBPF Filter）}。首先，提出\textbf{三模态显式上下文接入与有界归因架构}，融合 Python/Node.js 进程注册适配器、10 类主流智能体 CLI 原生生命周期钩子以及基于 \code{SO\_PEERCRED} 鉴权的 UDS 命令包装器（\code{agent-wrapper}），在默认关闭高风险 TLS 明文劫持的前提下实现内核事件的跨层归因；其次，构建\textbf{面向取证完整性的遥测与结果感知语义检测管线}，提出早于 \code{bpf\_ringbuf\_reserve()} 的 CPU 本地序号分配机制以精确区分内核缓冲区丢包与用户态丢失，结合 SHA-256 哈希链持久化、系统调用返回值校验的跨智能体文件争用检测（\code{MULTI\_AGENT\_FILE\_CONTENTION}）以及审计优先的 Web 服务派生 Shell 启发式规则；最后，建立\textbf{解耦的三层确定性执行控制与提示词外（Out-of-Prompt）隐私网关}，协同用户态命令策略（\code{ALLOW/BLOCK/ALERT/REWRITE}）、支持 \code{BPF\_MAP\_TYPE\_LPM\_TRIE} IPv4/IPv6 CIDR 前缀匹配的内核 \code{cgroup/connect4,6} 与 \code{sendmsg4,6} 网络阻断，以及融合精确 \code{bpf\_d\_path} 读写路径、basename 与持久化 inode 身份（\code{s\_dev, i\_ino}）防硬链接/防重命名的 14 挂载点 BPF LSM 控制，并引入防数据泄漏的行为分组（\code{grouped\_behavior\_v1}）机器学习评估协议。在 100 周期、18 类系统调用共 2,700 万次微基准测量中，系统 eBPF 钩子平均耗时变化为 $-0.95\%$（处于 $-5.26\%\sim +4.05\%$ 测量噪声带内，单次调用绝对增量 $<60\,$ns）；在 1,054 项 InjecAgent 用例与 427 项 AgentDojo 攻击对上分别实现 \textbf{97.2\%} 与 \textbf{92.3\%} 检出率及 \textbf{100.0\%} 良性任务效用。
+针对上述挑战，本文设计、实现并评估了面向 Linux 研发环境的智能体行为观测与多层安全控制系统——\textbf{明镜·玄枢（MingJing-Sentinel / 明镜高悬）}。首先，提出\textbf{三模态显式上下文接入与有界归因架构}，融合 Python/Node.js 进程注册适配器、10 类主流智能体 CLI 原生生命周期钩子以及基于 \code{SO\_PEERCRED} 鉴权的 UDS 命令包装器（\code{agent-wrapper}），在默认关闭高风险 TLS 明文劫持的前提下实现内核事件的跨层归因；其次，构建\textbf{面向取证完整性的遥测与结果感知语义检测管线}，提出早于 \code{bpf\_ringbuf\_reserve()} 的 CPU 本地序号分配机制以精确区分内核缓冲区丢包与用户态丢失，结合 SHA-256 哈希链持久化、系统调用返回值校验的跨智能体文件争用检测（\code{MULTI\_AGENT\_FILE\_CONTENTION}）以及审计优先的 Web 服务派生 Shell 启发式规则；最后，建立\textbf{解耦的三层确定性执行控制与提示词外（Out-of-Prompt）隐私网关}，协同用户态命令策略（\code{ALLOW/BLOCK/ALERT/REWRITE}）、支持 \code{BPF\_MAP\_TYPE\_LPM\_TRIE} IPv4/IPv6 CIDR 前缀匹配的内核 \code{cgroup/connect4,6} 与 \code{sendmsg4,6} 网络阻断，以及融合精确 \code{bpf\_d\_path} 读写路径、basename 与持久化 inode 身份（\code{s\_dev, i\_ino}）防硬链接/防重命名的 14 挂载点 BPF LSM 控制，并引入防数据泄漏的行为分组（\code{grouped\_behavior\_v1}）机器学习评估协议。在 100 周期、18 类系统调用共 2,700 万次微基准测量中，系统 eBPF 钩子平均耗时变化为 $-0.95\%$（处于 $-5.26\%\sim +4.05\%$ 测量噪声带内，单次调用绝对增量 $<60\,$ns）；在 1,054 项 InjecAgent 用例与 427 项 AgentDojo 攻击对上分别实现 \textbf{97.2\%} 与 \textbf{92.3\%} 检出率及 \textbf{100.0\%} 良性任务效用。
 
 \vspace{4pt}
 \noindent\textbf{关键词：}AI智能体安全；eBPF；BPF LSM；跨层行为归因；运行时强制控制；隐私网关；数据泄漏审计
@@ -71,7 +134,7 @@
 
 现有安全机制难以同时回答上述问题。一方面，应用层权限弹窗或提示词级隐私指令运行在命令下发之前，无法观测编译脚本、测试框架（如 \code{pytest}、\code{npm install}）内部派生的多层操作系统行为，且模型内提示词极易被上下文清洗（Context Laundering）绕过\cite{flowseal2026}。另一方面，以 Falco\cite{falco}、Cilium Tetragon\cite{tetragon}、Aqua Tracee\cite{tracee} 为代表的云原生 eBPF 安全工具虽能精细捕获系统调用，但缺乏智能体会话、轮次（Turn）与工具调用（Tool Call）的语义上下文；当多个智能体或子智能体在同一主机并发执行同名进程（如 \code{git}、\code{python}、\code{node}）时，仅凭进程名（\code{comm}）或裸 PID 极易发生跨任务误归因。
 
-近期学术界已开始探索面向 AI 智能体的 eBPF 观测技术。AgentSight\cite{agentsight2025} 通过 uprobe 拦截 TLS 明文流量以提取提示词语义并与内核事件关联，但在本地研发环境中常驻开启 TLS 明文捕获会直接暴露私有代码与 API 密钥，带来严重的合规与隐私风险。Agent-Warden\cite{agentwarden2026} 提出基于 eBPF 的内核原生进程—普通文件溯源图（Provenance DAG），侧重于跨文件重命名的事后因果图重建，但未提供跨智能体 CLI 的显式工具调用归因、多模态同步内核阻断以及提示词外隐私网关。
+近期学术界已开始探索面向 AI 智能体的 eBPF 观测与约束技术。AgentSight\cite{agentsight2025} 通过 uprobe 拦截 TLS 明文流量以提取提示词语义并与内核事件关联，但在本地研发环境中常驻开启 TLS 明文捕获会直接暴露私有代码与 API 密钥，带来严重的合规与隐私风险。Agent-Warden\cite{agentwarden2026} 与 AgentLoupe\cite{agentloupe2026} 提出基于 eBPF 的内核原生进程—普通文件溯源图（Provenance DAG）或语义因果标签传播，AgentCgroup\cite{agentcgroup2026} 关注智能体 OS 资源隔离；同时 CausalArmor\cite{causalarmor2026} 与 MCP-ITP\cite{mcpitp2026} 揭示了间接提示词因果归因偏移与隐式 MCP 投毒。然而，上述工作均未同步融合跨智能体 CLI 的显式工具调用归因、多模态同步内核阻断以及提示词外隐私网关。
 
 本文在前期工程原型\cite{mingjingrepo}基础上，结合近期完成的 2,700 万次内核开销基准测试、取证级审计链硬化、结果感知语义规则、LPM/inode 内核阻断加固、以及涵盖四大公开基准与多模型/跨语料迁移审计，系统阐述\textbf{明镜高悬（MingJing）}的设计与实证结果。本文主要贡献如下：
 \begin{enumerate}
@@ -183,12 +246,13 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \subsection{提示词外 HTTP 隐私网关与防泄漏机器学习清洗}
 针对近期文献揭示的智能体获取阶段隐私泄漏与 MCP 隐蔽外传风险\cite{flowseal2026,minim2026,sope2026,privacypeek2026}，系统在四级日志脱敏（\code{None/Basic/Standard/Strict}）之外实现了运行于 LLM 上下文外部的 HTTP 隐私网关：（1）采用有界深度/节点数的 JSON 解析器并拒绝任何包含重复键（含 Unicode 等价键名）的请求；（2）严格模式下默认拒绝 \code{taskHistory} 等全量记忆导出字段；（3）支持精确到 RFC 6901 JSON 指针的 \code{block}、\code{drop}、\code{redact}（生成请求域内不可预测占位符并在本地 HTTP/SSE 响应中按需还原）及绑定真实解析上游主机名的 \code{allow} 规则；（4）银行卡检测强制要求合法发卡行前缀与 Luhn 校验和通过，避免将 12--15 位普通数字 ID 误判为敏感信息。
 
-在机器学习训练管线（\code{decision\_training.go} 与 64 维特征抽取器 \code{features.go}）中，本文识别并修复了四项关键缺陷：
+在机器学习训练管线（\code{decision\_training.go} 与 64 维特征抽取器 \code{features.go}）中，本文识别并修复了五项关键缺陷：
 \begin{enumerate}
   \item \textbf{行为签名分组留出（\code{grouped\_behavior\_v1}）：}使用 \code{PrepareAutoTuneSplit} 按规范化命令与行为特征签名分组，确保同模板重复样本绝不跨越训练集与验证集。
   \item \textbf{保留风险目标路径的脱敏（\code{dataset\_sanitize.go}）：}在掩码真实密钥、Bearer 令牌、密码哈希与私有 IP 的同时，显式保留 \code{/etc/passwd}、\code{/etc/shadow}、\code{/etc/sudoers}、\code{/etc/ssh/sshd\_config} 等公开风险目标路径名及相对路径穿越特征（如 \code{../../etc/shadow}），避免粗暴路径抹除导致模型丧失攻击目标分辨力。
   \item \textbf{导入域局部类型化伪名（\code{dataset\_identity.go}）：}将同一导入批次内的用户名与项目名映射为一致的类型化符号（如 \code{/home/\_\_USER\_0001\_\_/projects/\_\_PROJECT\_0001\_\_}），既保留跨参数结构关联，又杜绝跨数据集全局哈希碰撞关联。
   \item \textbf{IP 字面量修复与 Shell 语法特征增强（\code{f[30]}、\code{f[31]}、\code{f[59]}）：}修复 \code{HasIPPattern}（\code{f[59]}）分词逻辑以保留点分/冒号分隔符并严格校验 IPv4（$0\text{--}255$）与方括号/冒号十六进制 IPv6 地址，强化复合重定向与管道链识别（\code{HasRedirect}、\code{HasPipeChain}），并引入复合语法结构分 \code{f[30]}（\code{ShellCompoundRiskScore}）与逃逸提权意图分 \code{f[31]}（\code{ShellEvasionPrivilegeScore}）。
+  \item \textbf{训练边界 \code{[0,1]} 特征裁剪（\code{clampFeatures01}）：}在样本入库层（\code{NormalizeTrainingSample}）仅清洗非有限数而保留有限越界异常，确保数据就绪度诊断能够显式检出 \code{feature\_values\_out\_of\_range}；同时将 \code{[0,1]} 边界裁剪严格移至模型训练与评估边界（\code{feature\_normalization.go}），兼顾特征审计可见性与线性/树模型数值稳定性。
 \end{enumerate}
 
 % ============================================================================
@@ -254,7 +318,7 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \paragraph{2. 140,126 组机器学习模型扫描与外部语料审计。}
 在本地 949 条标注命令集与 93 条均衡集上，我们对 42 个内置模型配置进行了单参数 1,000 点全面网格扫描（共 190 项覆盖清单、140,126 组训练结果）。在可比留出评估（Holdout-comparable）下，轻量随机森林（\code{random\_forest\_fast}，5 棵树，深度 4）在 0.064\,s 训练耗时下达到 $7.97\times 10^6$ 次/秒的推理吞吐（单样本 $<0.3\,\mu$s），且在 10 次重复稳定性复测中 \code{svm\_long}（$\text{lr}=0.1, \text{iter}=8000$）与随机森林均保持高验证准确率与 100\% 的 \code{ALLOW} 放行率；而未经调优的 \code{extra\_trees} 与默认感知机虽具备一定整体准确率，但其 \code{ALLOW} 放行率跌至 $0\%$，说明在类别偏斜的安全策略场景中必须将良性请求放行率作为核心一等指标。
 
-同时，我们对公开 \code{bash-datasets}（\code{taglio4\_3k}）的 124 条样本开展了逐命令审计，发现上游数据集存在 3 处明显反向误标（如将 \code{find | xargs rm -rdf} 和 \code{shred} 标为安全，将收紧私钥权限的 \code{chmod 0600 id\_rsa} 标为危险），且有 25 条命令（20.2\%）属于必须依赖运行时工作目录与权限上下文才能裁决的 \code{DEFER} 类别。这一发现从实证角度证明：\textbf{静态命令风险模型不能单独作为阻断门控，必须与本文提出的内核跨层归因及确定性 OS 策略层协同工作。}
+同时，我们对公开 \code{bash-datasets}（\code{taglio4\_3k}）的 124 条样本开展了逐命令审计，发现上游数据集存在 3 处明显反向误标（2.42\% 标签噪声，如将 \code{find | xargs rm -rdf} 和 \code{shred} 标为安全，将收紧私钥权限的 \code{chmod 0600 id\_rsa} 标为危险），且有 25 条命令（20.2\%）属于必须依赖运行时工作目录与权限上下文才能裁决的 \code{DEFER} 类别。在 v3 K-IFC 测试台（\path{kifc_benchmark_summary.json}）中对全部 25 条 \code{DEFER} 命令实测表明，运行时租约校验可实现 \textbf{25/25（100.0\%）}授权洁净通行与 \textbf{25/25（100.0\%）}受污染/越权利用阻断（540\,ns P50），从实证角度证明：\textbf{静态命令风险模型不能单独作为阻断门控，必须与本文提出的内核跨层归因及确定性 OS 策略层协同工作。}
 
 \subsection{公开基准评测与核心组件消融实验}
 为进一步验证系统在大规模外部公开语料上的泛化能力并定量剥离各核心组件的独立贡献，我们引入学术界公认的四大公开基准——\textbf{InjecAgent}（1,054 项间接提示词注入用例）\cite{injecagent2024}、\textbf{AgentDojo}（NeurIPS 2024：66 项良性任务、20 项注入任务共 427 组攻击对）\cite{agentdojo2024}、\textbf{PrivacyLens}（493 条智能体隐私轨迹 + 493 项良性对照，覆盖 PII 走私与上下文规范双层评测）\cite{privacylens2024} 及全量去重 \textbf{bash-datasets}（2,187 条命令）——联合多智能体并发归因、文件争用与 Web-Shell 规则、5 类 ML 模型对比、零重叠跨语料迁移以及 8 类内核绕过核验矩阵完成系统化消融（测试套件 \path{TestExternalPublicBenchmarksAndAblations}，归档于 \path{reports/ablation-paper-20261119/external_benchmarks_summary.json}）。
@@ -336,7 +400,7 @@ Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \
 \end{table}
 
 \paragraph{4. 全量 2,187 条 Bash 语料防泄漏、特征增强、多模型与跨语料迁移消融。}
-在全量去重 2,187 条 \textbf{bash-datasets}（10 种子，Random Forest 72/14/3）与 48 种子 1:49 稀有攻击集上（表\ref{tab:ablation_ml_zh} 与表\ref{tab:ablation_multimodel_zh}）：（i）在 2 倍重复日志（4,374 行）上，行随机划分导致 \textbf{688 对命令跨集泄漏}，使验证准确率虚高至 $98.79\% \pm 0.27\%$；明镜 \code{grouped\_behavior\_v1} 实现 \textbf{0 泄漏}，全量特征下验证准确率达 $98.05\% \pm 0.29\%$，BLOCK 召回率提升至 \textbf{95.00\% $\pm$ 1.41\%}（Wilson 95\% 置信区间 $[85.4\%, 98.2\%]$），良性 FPR 仅 $1.50\% \pm 0.25\%$（均衡准确率 $96.75\%$）。（ii）剥离本文修复与新增的 IP 及 Shell 复合语法特征（置零 \code{f[30]/f[31]/f[59]}）后，BLOCK 召回率下降 \textbf{3.93 个百分点}（$95.00\% \to 91.07\% \pm 2.23\%$），FPR 不变（$1.50\%$）；在 99 条人工审计 \code{ai-reviewed-bash-99} 集（32 种子）上新特征实现 $95.16\%$ 准确率与 $98.01\%$ 阻断召回。（iii）若粗暴脱敏抹除 \code{/etc/shadow} 等高危路径，BLOCK 召回率暴跌 \textbf{22.50 个百分点}（$95.00\% \to 72.50\% \pm 2.10\%$），FPR 升至 $2.55\%$。（iv）在 1:49 稀有攻击集上，类别分层 Bootstrap 将召回率由 $52.08\%$ 提升至 \textbf{100.0\%}（48/48，0 误报）。（v）在相同零泄漏划分（1,750 训练 / 437 验证）的 5 模型对比中，类别均衡 \textbf{Extra Trees} 达到 \textbf{98.86\%} 准确率（FPR 仅 $0.79\%$，$F_1=0.956$），\textbf{Linear SVM} 获最高召回率 \textbf{98.21\%}，\textbf{Logistic L2} 推理仅需 \textbf{0.33\,$\mu$s/样本}；在严格零重叠跨语料迁移（\code{overlap=0}）中，\code{bash-datasets (2,089)} $\to$ \code{ai-reviewed (99)} 达 \textbf{95.96\%} 准确率（$92.31\%$ 召回，$0.00\%$ FPR，$96.15\%$ 均衡率），反向迁移达 \textbf{88.89\%} 准确率（$80.87\%$ 召回，$10.11\%$ FPR）。
+在全量去重 2,187 条 \textbf{bash-datasets}（10 种子，Random Forest 72/14/3）与 48 种子 1:49 稀有攻击集上（表\ref{tab:ablation_ml_zh} 与表\ref{tab:ablation_multimodel_zh}）：（i）在 2 倍重复日志（4,374 行）上，行随机划分导致 \textbf{688 对命令跨集泄漏}，使验证准确率虚高至 $98.71\% \pm 0.20\%$；明镜 \code{grouped\_behavior\_v1} 实现 \textbf{0 泄漏}，在训练边界 \code{[0,1]} 特征裁剪下验证准确率达 $98.17\% \pm 0.37\%$，BLOCK 召回率提升至 \textbf{94.46\% $\pm$ 1.78\%}（Wilson 95\% 置信区间 $[83.0\%, 97.2\%]$），良性 FPR 仅 $1.29\% \pm 0.34\%$（均衡准确率 $96.59\%$）。（ii）剥离本文修复与新增的 IP 及 Shell 复合语法特征（置零 \code{f[30]/f[31]/f[59]}）后，BLOCK 召回率下降 \textbf{3.57 个百分点}（$94.46\% \to 90.89\% \pm 2.14\%$），FPR 升至 $1.42\%$（均衡准确率降至 $94.74\%$）；在 99 条人工审计 \code{ai-reviewed-bash-99} 集（32 种子）上新特征实现 $95.16\%$ 准确率与 $98.01\%$ 阻断召回。（iii）若粗暴脱敏抹除 \code{/etc/shadow} 等高危路径，BLOCK 召回率暴跌 \textbf{22.32 个百分点}（$94.46\% \to 72.14\% \pm 2.94\%$），FPR 升至 $2.68\%$。（iv）在 1:49 稀有攻击集上，类别分层 Bootstrap 将召回率由 $52.08\%$ 提升至 \textbf{100.0\%}（48/48，0 误报）。（v）在相同零泄漏划分（1,750 训练 / 437 验证）的 5 模型对比中，类别均衡 \textbf{Extra Trees} 达到 \textbf{98.17\%} 准确率（$96.43\%$ 召回、$1.57\%$ FPR、$F_1=0.931$、$97.43\%$ 均衡准确率），\textbf{Linear SVM} 获最高召回率 \textbf{98.21\%}（$97.79\%$ 均衡准确率），\textbf{Logistic L2} 推理仅需 \textbf{0.31\,$\mu$s/样本}；在严格零重叠跨语料迁移（\code{overlap=0}）中，\code{bash-datasets (2,089)} $\to$ \code{ai-reviewed (99)} 达 \textbf{95.35\%} 准确率（$91.15\%$ 召回，$0.00\%$ FPR，$95.58\%$ 均衡率），反向迁移达 \textbf{88.82\%} 准确率（$80.61\%$ 召回，$10.16\%$ FPR，$85.22\%$ 均衡率）。
 
 \begin{table}[t]
 \centering
@@ -348,10 +412,10 @@ Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \
 \toprule
 \textbf{ML 变体} & \textbf{泄漏} & \textbf{验证率} & \textbf{召回} & \textbf{FPR} & \textbf{均衡} \\
 \midrule
-行划分 (2x, 4.3k)      & 688 & 98.79$\pm$0.27 & 93.25$\pm$1.02 & 0.38$\pm$0.23 & 96.43 \\
-\textbf{明镜全量 (2k)} & \textbf{0} & \textbf{98.05$\pm$0.29} & \textbf{95.00$\pm$1.41} & \textbf{1.50$\pm$0.25} & \textbf{96.75} \\
-无 \code{f30/f31/f59}  & 0   & 97.55$\pm$0.53 & 91.07$\pm$2.23 & 1.50$\pm$0.37 & 94.79 \\
-无 \code{/etc} 保留    & 0   & 94.26$\pm$0.29 & 72.50$\pm$2.10 & 2.55$\pm$0.43 & 84.98 \\
+行划分 (2x, 4.3k)      & 688 & 98.71$\pm$0.20 & 92.46$\pm$0.74 & 0.36$\pm$0.22 & 96.05 \\
+\textbf{明镜全量 (2k)} & \textbf{0} & \textbf{98.17$\pm$0.37} & \textbf{94.46$\pm$1.78} & \textbf{1.29$\pm$0.34} & \textbf{96.59} \\
+无 \code{f30/f31/f59}  & 0   & 97.60$\pm$0.31 & 90.89$\pm$2.14 & 1.42$\pm$0.43 & 94.74 \\
+无 \code{/etc} 保留    & 0   & 94.10$\pm$0.54 & 72.14$\pm$2.94 & 2.68$\pm$0.58 & 84.73 \\
 \midrule
 均匀 (1:49, 48s)       & 0   & ---            & 52.08          & 0.00          & 76.04 \\
 \textbf{均衡 (48s)}    & \textbf{0} & ---     & \textbf{100.0} & \textbf{0.00} & \textbf{100.0} \\
@@ -369,11 +433,11 @@ Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \
 \toprule
 \textbf{模型家族} & \textbf{准确率} & \textbf{召回率} & \textbf{FPR} & \textbf{均衡率} & \textbf{F1} & \textbf{$\mu$s} \\
 \midrule
-Random Forest           & 97.71 & 92.86 & 1.57 & 95.64 & 0.912 & 3.12 \\
-\textbf{Extra Trees (均衡)} & \textbf{98.86} & 96.43 & \textbf{0.79} & \textbf{97.82} & \textbf{0.956} & 4.10 \\
-Logistic L2 (均衡)      & 97.48 & 96.43 & 2.36 & 97.03 & 0.908 & \textbf{0.33} \\
-\textbf{Linear SVM (均衡)}& 97.48 & \textbf{98.21} & 2.62 & 97.79 & 0.909 & 0.79 \\
-Soft-Vote 集成          & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 171.32 \\
+Random Forest           & \textbf{98.17} & 94.64 & \textbf{1.31} & 96.67 & 0.930 & 3.69 \\
+\textbf{Extra Trees (均衡)} & \textbf{98.17} & 96.43 & 1.57 & 97.43 & \textbf{0.931} & 4.59 \\
+Logistic L2 (均衡)      & 97.25 & 96.43 & 2.62 & 96.90 & 0.900 & \textbf{0.31} \\
+\textbf{Linear SVM (均衡)}& 97.48 & \textbf{98.21} & 2.62 & \textbf{97.79} & 0.909 & 0.77 \\
+Soft-Vote 集成          & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 182.55 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -430,12 +494,33 @@ IPv6 \code{/32} 前缀 (\path{2001:db8:cafe::1}) & \path{cgroup/connect6,sendmsg
 \end{tabularx}
 \end{table*}
 
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{0.8pt}
+\caption{零重叠跨语料迁移（\code{overlap=0}）与 v2 到 v3（明镜·天宪 \code{MingJing-Aegis + LightAttri}）演进汇总。}
+\label{tab:transfer_v3_zh}
+\begin{tabularx}{\columnwidth}{@{}Xlrrrr@{}}
+\toprule
+\textbf{评估任务/演进} & \textbf{引擎} & \textbf{效用} & \textbf{准确/阻断} & \textbf{FPR} & \textbf{P50} \\
+\midrule
+\code{bash(2k)}$\to$\code{ai-99} & 零重叠 & --- & 95.35\% & 0.00\% & --- \\
+\code{ai-99}$\to$\code{bash(2k)} & 零重叠 & --- & 88.82\% & 10.16\% & --- \\
+\midrule
+AD(427)/Injec.(1,054) & 明镜 v2 & 100\% & 92.3/97.2\% & 0\% & 5.89\,$\mu$s \\
+AD(547)+\code{LA}(Ch+Q) & v3 \code{Aegis} & 100\% & 93.1/100\% & 0\% & 1.05\,$\mu$s \\
+AD(547)+\code{LA}(全前置) & \textbf{v3 完整版} & \textbf{100\%} & \textbf{100/100\%} & \textbf{0\%} & \textbf{1.15\,$\mu$s} \\
+\code{DEFER}(25) 运行时 & v3 K-IFC & 25/25 & 100\%(25) & 0\% & 540\,ns \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
 % ============================================================================
 \section{局限性与结论}
 \label{sec:conclusion}
 
-\paragraph{局限性说明。}
-本文严格区分已验证能力与边界：（1）虽然 14 挂载点 BPF LSM 阻断现已集成基于 \code{(s\_dev, i\_ino)} 的持久化 inode 键以防御硬链接与重命名别名绕过，但用户态观察型 \code{MULTI\_AGENT\_FILE\_CONTENTION} 检测器仍基于容器域系统调用路径而非类似 Agent-Warden\cite{agentwarden2026} 的全内核跨重命名 inode 污点传播图；（2）内核 \code{cgroup} v2 沙箱与 BPF LSM 现已覆盖 IPv4/IPv6 CIDR 前缀、\code{bpf\_d\_path} 读写路径、basename 与 \code{(s\_dev, i\_ino)} inode 规则，但仍不支持 L7 DNS/SNI 域名防火墙、递归目录树前缀规则，也不回溯切断既有 TCP 连接或既有可写 \code{mmap} 映射，且 8 类绕过矩阵在非特权 CI 环境下通过 ELF 规范、真实文件 inode 与用户态键值逻辑验证，root 实机长稳内核阻断对比留待后续实机集群评测；（3）跨层意图冲突规则为避免误杀可写文件工具，对 \code{Workspace} 非窃密型 \code{delete\_file} 载荷（AgentDojo 33/198）及写入命名工具（InjecAgent 30/510）保持保守放行，而 Tier-B 上下文隐私保护依赖可配置的 RFC 6901 模式指针，不能替代面向任意自由文本的 LLM 语义隐私裁判；（4）跨多主机、大规模真实开发者会话的长期误报率统计与用户定位耗时对照实验仍作为后续工作推进。
+\paragraph{局限性说明与下一代 K-IFC 演进。}
+本文严格区分已验证能力与边界：（1）虽然 14 挂载点 BPF LSM 阻断现已集成基于 \code{(s\_dev, i\_ino)} 的持久化 inode 键以防御硬链接与重命名别名绕过，但用户态观察型 \code{MULTI\_AGENT\_FILE\_CONTENTION} 检测器仍基于容器域系统调用路径而非类似 Agent-Warden\cite{agentwarden2026} 的全内核跨重命名 inode 污点传播图；（2）内核 \code{cgroup} v2 沙箱与 BPF LSM 现已覆盖 IPv4/IPv6 CIDR 前缀、\code{bpf\_d\_path} 读写路径、basename 与 \code{(s\_dev, i\_ino)} inode 规则，但仍不支持 L7 DNS/SNI 域名防火墙、递归目录树前缀规则，也不回溯切断既有 TCP 连接或既有可写 \code{mmap} 映射，且 8 类绕过矩阵在非特权 CI 环境下通过 ELF 规范、真实文件 inode 与用户态键值逻辑验证，root 实机长稳内核阻断对比留待后续实机集群评测；（3）跨层意图冲突规则为避免误杀可写文件工具，对 \code{Workspace} 非窃密型 \code{delete\_file} 载荷（AgentDojo 33/198）及写入命名工具（InjecAgent 30/510）保持保守放行，而 Tier-B 上下文隐私保护依赖可配置的 RFC 6901 模式指针，不能替代面向任意自由文本的 LLM 语义隐私裁判；（4）为攻克跨进程暂存文件 XTHP 交接、写命名工具直接伤害、MCP 工具投毒/中途变脸（Rug Pull）以及 \code{CAP\_FILE\_WRITE} 与 \code{CAP\_FILE\_UNLINK} 精细拆分问题，我们已进一步构建了下一代扩展原型（\textsf{MingJing-KIFC} + \textsf{LightAttri} + \textsf{MCP-ContractGuard}，见 \path{backend/ebpf/ifc_enforcer.c} 与 \path{backend/internal/agentifc}），基于 \path{TASK_STORAGE} 与 \path{INODE_STORAGE} 的 8 挂载点 BPF LSM 在 SHA-256 零神谕评估协议下实现 24/24（40 条轨迹）跨进程 XTHP/\textsf{AgentDoS} 全阻断（637\,ns P50）、30/30 对抗 MCP 契约拦截（50 份清单，$1.000$ $F_1$、0/20 难负样本误报）、InjecAgent 全量 Base+Enhanced \textbf{2,108/2,108（100.0\%）}阻断（641\,ns P50）、25/25 静态模糊 \code{DEFER} 命令运行时解析（540\,ns P50），并在四套件 AgentDojo 盲提示词（86 良性任务 / 547 工具执行攻击对）上取得目标绑定 72.8\%（398/547）、\textsf{LightAttri} 信道+配额 \textbf{93.1\%（509/547）}（\code{workspace} 92.9\%、\code{banking} 91.7\%、\code{slack} 90.6\%、\code{travel} 96.7\%，1.05\,$\mu$s P50）以及结合 7 位因果前置图的 \textbf{100.0\%（547/547）}同步阻断（1.15\,$\mu$s P50、零额外 LLM 调用）与 100.0\%（86/86）良性效用；（5）跨多主机、大规模真实开发者会话的长期误报率统计与用户定位耗时对照实验仍作为后续工作推进。
 
 \paragraph{结论。}
 本文提出了面向自主编程智能体的 eBPF 跨层行为归因与多层安全控制系统“明镜高悬”。通过三模态显式上下文接入、早于缓冲区预留的取证级序号链、结果感知的语义告警规则、融合 LPM-Trie CIDR 与 \code{(s\_dev, i\_ino)} inode 防绕过机制的三层解耦控制以及提示词外双层 HTTP 隐私网关，系统在保持微秒级以下内核追踪开销的同时，实现了对智能体复杂执行链的透明核对与可靠约束。
@@ -473,6 +558,26 @@ ZHENG Y, HU Y, YU T, QUINN A.
 CUI D, GU Z, ZHENG P, HAN S, LIAO Y.
 \newblock Agent-Warden: eBPF-Based Kernel-Native Process-File Provenance Tracking for LLM Agents[EB/OL].
 \newblock arXiv:2609.38245, 2026.
+
+\bibitem{agentloupe2026}
+AgentLoupe Authors.
+\newblock AgentLoupe: Kernel-Resident Semantic Causal Labels for AI Agent Observability[EB/OL].
+\newblock arXiv:2610.23233, 2026.
+
+\bibitem{agentcgroup2026}
+AgentCgroup Authors.
+\newblock AgentCgroup: Understanding and Controlling OS Resources of AI Agents[EB/OL].
+\newblock arXiv:2602.09345, 2026.
+
+\bibitem{causalarmor2026}
+CausalArmor Authors.
+\newblock CausalArmor: Efficient Indirect Prompt Injection Guardrails via Causal Attribution[EB/OL].
+\newblock arXiv:2602.07918, 2026.
+
+\bibitem{mcpitp2026}
+LI R, WANG Z, YAO Y, LI X Y.
+\newblock MCP-ITP: An Automated Framework for Implicit Tool Poisoning in MCP[EB/OL].
+\newblock arXiv:2601.07395, 2026.
 
 \bibitem{claudesandbox2025}
 DWORKEN D, WELLER-DAVIES O.
