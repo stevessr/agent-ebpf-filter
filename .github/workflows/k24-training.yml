@@ -4,6 +4,7 @@ on:
     paths:
       - "research/train_k24.py"
       - "research/train_k24_v2.py"
+      - "research/export_k26_tree.py"
       - "research/requirements-k24.txt"
       - "backend/internal/tinydecision/**"
       - ".github/workflows/k24-training.yml"
@@ -31,6 +32,10 @@ jobs:
         env:
           OPENBLAS_NUM_THREADS: "1"
         run: python research/train_k24_v2.py --output "${{ runner.temp }}/k24/v2"
+      - name: Export and verify bounded K26 history tree
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: python research/export_k26_tree.py --output "${{ runner.temp }}/k24/v2"
       - uses: actions/upload-artifact@v4
         with:
           name: k24-experimental-only
@@ -92,3 +97,13 @@ jobs:
  -v -count=1
           fi
           done
+      - name: Verify trained history tree on native CPU
+        working-directory: backend/internal/tinydecision
+        env:
+          GO111MODULE: "off"
+          GOWORK: "off"
+          CGO_ENABLED: "0"
+          K26_PARITY_FILE: ${{ runner.temp }}/k24/v2/tree_parity.json
+        run: |
+          test -s "$K26_PARITY_FILE"
+          go test -run '^TestHistoryTree' -v -count=1
