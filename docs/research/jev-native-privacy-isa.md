@@ -59,3 +59,29 @@ unknown/abstention rate, end-to-end p50/p99, verifier processed instructions,
 and isolated dummy-canary egress. Require deterministic deny precedence and
 no plaintext in kernel events or persisted logs. Do not ship model weights or
 enable enforcement until these gates pass.
+
+## Measured standalone experiments (2026-11-30)
+
+On Intel Xeon Platinum 8370C, Go 1.23.2, linux/amd64, one 100 ms run per
+variant, the standalone 32-lane accumulator measured v1 17.77 ns/op,
+v2 4.840 ns/op, v3 3.411 ns/op, v4 5.791 ns/op. Randomized parity
+(512 trials x 32 updates, signed bytes and arbitrary INT32 initial values)
+passed all four builds and purego. These are isolated kernel measurements,
+not production proxy or eBPF hook timings. The BPF change defers per-CPU
+stats lookup until counters need updates; verifier and live workload results
+remain required.
+
+Run the optional synthetic experiment from the repository root:
+
+    python3 research/train_tiny_privacy.py --output /tmp/tiny-privacy.json
+
+The 256-bucket, two-head linear model contains 512 INT8 weight bytes and
+exports the existing v1 native rewrite format. No external data, models or
+weights are imported; the model is not installed or enabled. On 1,200
+synthetic training tokens and 800 tokens from different held-out templates,
+183/200 emails and 112/200 secret tokens were detected; 62/400 benign tokens
+were flagged. Sensitive recall 73.75%, false-positive rate 15.5%. This
+negative result rules out standalone enforcement. The two-head model uses
+the scalar path, not the 32-lane assembly path. Real multilingual/contextual
+privacy, decoded JSON span parity and independent data evaluation are absent.
+Do not use this fixture as a production policy or as proof of privacy.
