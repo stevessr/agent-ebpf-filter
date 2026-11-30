@@ -93,8 +93,7 @@ jobs:
               fi
             done
           else
-            GOARM64=v8.0 go test -run '^TestTrainedParity
- -v -count=1
+            GOARM64=v8.0 go test -run '^TestTrainedParity$' -v -count=1
           fi
           done
       - name: Verify trained history tree on native CPU
