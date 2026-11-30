@@ -1,0 +1,17 @@
+//go:build amd64.v3 && !purego
+
+#include "textflag.h"
+
+TEXT ·dot16AVX2(SB), NOSPLIT, $0-20
+	MOVQ x+0(FP), AX
+	MOVQ w+8(FP), CX
+	VPMOVZXBW (AX), Y0
+	VPMOVSXBW (CX), Y1
+	VPMADDWD Y1, Y0, Y0
+	VEXTRACTI128 $1, Y0, X1
+	VPADDD X1, X0, X0
+	VPHADDD X0, X0, X0
+	VPHADDD X0, X0, X0
+	VMOVD X0, ret+16(FP)
+	VZEROUPPER
+	RET

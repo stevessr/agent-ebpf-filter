@@ -128,6 +128,15 @@ func clip(x, lo, hi int32) int32 {
 // Step returns a new state and signed logits. Inputs outside the fixed schema
 // abstain via error. State ownership and generation are the caller's concern.
 func (k *Kernel) Step(x Features, h State) (State, Logits, error) {
+	return k.step(x, h, true)
+}
+
+// StepScalar is the architecture-neutral parity oracle.
+func (k *Kernel) StepScalar(x Features, h State) (State, Logits, error) {
+	return k.step(x, h, false)
+}
+
+func (k *Kernel) step(x Features, h State, native bool) (State, Logits, error) {
 	var next State
 	var logits Logits
 	if k == nil {
@@ -144,13 +153,15 @@ func (k *Kernel) Step(x Features, h State) (State, Logits, error) {
 		}
 	}
 	m := &k.model
+	var input [InputDim]uint8
+	copy(input[:], x[:])
+	copy(input[FeatureDim:], h[:])
 	for j := range next {
 		a := m.B[j]
-		for i, v := range x {
-			a += int32(v) * int32(m.W[j][i])
-		}
-		for i, v := range h {
-			a += int32(v) * int32(m.W[j][FeatureDim+i])
+		if native {
+			a += dot(input[:], m.W[j][:])
+		} else {
+			a += scalarDot(input[:], m.W[j][:])
 		}
 		candidate := clip(a>>m.Shift, 0, 127)
 		alpha := int32(m.Alpha[j])
@@ -158,8 +169,10 @@ func (k *Kernel) Step(x Features, h State) (State, Logits, error) {
 	}
 	for j := range logits {
 		a := m.C[j]
-		for i, v := range next {
-			a += int32(v) * int32(m.V[j][i])
+		if native {
+			a += dot(next[:], m.V[j][:])
+		} else {
+			a += scalarDot(next[:], m.V[j][:])
 		}
 		logits[j] = int8(clip(a>>m.OutShift, -128, 127))
 	}
