@@ -65,6 +65,67 @@ jobs:
             -run '^$' \
             -bench '^Benchmark(RewriteKernelModel(NoMatch|Match|Match200Rules)|RewriteKernelResponseModel|NativeInferenceJSON)$' \
             -benchtime=100x
+      - name: Compile and test native ISA variants
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          flags="$(grep -m1 '^flags' /proc/cpuinfo)"
+          for level in v1 v2 v3 v4; do
+            GOAMD64="$level" go test -c -o "$tmp/native-$level" ./internal/domainforwardproxy
+            required=""
+            case "$level" in
+              v2) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2" ;;
+              v3) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave" ;;
+              v4) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave avx512f avx512bw avx512cd avx512dq avx512vl" ;;
+            esac
+            supported=true
+            for flag in $required; do
+              if ! grep -qw "$flag" <<< "$flags"; then supported=false; fi
+            done
+            if [[ "$supported" == true ]]; then
+              "$tmp/native-$level" -test.run '^TestNative(AccumParity|Inference)' -test.count=1
+            else
+              echo "::notice::GOAMD64=$level compiled, execution skipped on this CPU"
+            fi
+          done
+          GOAMD64=v1 go test -tags purego ./internal/domainforwardproxy -run '^TestNativeAccumParity        run: |
+          targets=(
+            backend/internal/domainforwardproxy/*.go
+            backend/codex/capture/handlers/*.go
+            backend/app/forwardproxydomain.go
+            backend/app/forwardproxydomain_test.go
+            backend/app/types.go
+            backend/app/tls/capturesinkcodex.go
+            backend/app/tls/capturetypestls.go
+            backend/app/tls/agentstreamlooptls.go
+            backend/app/handlers/agentsight_conversion.go
+            backend/core/network_types.go
+          )
+          files="$(gofmt -l "${targets[@]}")"
+          test -z "$files" || {
+            echo "$files"
+            gofmt -d "${targets[@]}"
+            exit 1
+          }
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+      - name: Agent context parser tests
+        run: bun test tests/agent-context-parsing.test.ts
+      - name: Typecheck and build
+        run: bun run build
+
       - name: Verify Go formatting
         run: |
           targets=(
