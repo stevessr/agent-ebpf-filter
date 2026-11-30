@@ -1,0 +1,21 @@
+//go:build amd64.v3 && !amd64.v4 && !purego
+
+#include "textflag.h"
+
+TEXT ·addNative32(SB), NOSPLIT, $0-16
+	MOVQ scores+0(FP), AX
+	MOVQ weights+8(FP), CX
+	VPMOVSXBD 0(CX), Y0
+	VPMOVSXBD 8(CX), Y1
+	VPMOVSXBD 16(CX), Y2
+	VPMOVSXBD 24(CX), Y3
+	VPADDD 0(AX), Y0, Y0
+	VPADDD 32(AX), Y1, Y1
+	VPADDD 64(AX), Y2, Y2
+	VPADDD 96(AX), Y3, Y3
+	VMOVDQU Y0, 0(AX)
+	VMOVDQU Y1, 32(AX)
+	VMOVDQU Y2, 64(AX)
+	VMOVDQU Y3, 96(AX)
+	VZEROUPPER
+	RET
