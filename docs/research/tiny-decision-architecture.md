@@ -192,3 +192,10 @@ not guarantees. If recurrent model fails to improve risk-coverage at matched
 latency, prefer tree/stateless. If tiny span model cannot meet per-category
 recall and utility, retain rules plus optional local teacher rather than
 relaxing the policy. No automatic promotion from this ADR.
+
+
+## Accelerator implementation follow-up
+
+See [CPU ISA and integrated GPU acceleration experiments](tiny-decision-accelerators.md)
+for the implemented K24 dot kernels, scalar parity oracle, local standalone
+CPU measurements and explicit GPU benchmark. P-32 remains unimplemented.
