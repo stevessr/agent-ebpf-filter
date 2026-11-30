@@ -89,8 +89,8 @@ Do not use this fixture as a production policy or as proof of privacy.
 ## ARM64 specialization
 
 AArch64 uses baseline ARMv8-A Advanced SIMD, not a higher minimum ISA.
-The signed widening accumulator consumes eight labels per iteration and
-four with an exact-width tail load. Scalar handles the final 0–3 labels.
+The signed widening accumulator consumes sixteen labels per wide iteration,
+then eight and four with exact-width tail loads. Scalar handles the final 0–3 labels.
 This expands SIMD coverage to every label count from 4 through 32 while
 preserving the 2-head student path. No changes to weight layout, score
 ordering or policy semantics. The purego tag disables all assembly.
@@ -107,5 +107,7 @@ CI runs native ARM64 baseline and purego parity and benchmarks, compiles
 representative v8/v9 targets, and executes the LSE build only when advertised.
 Local standalone GOARM64=v8.0/v8.1/v8.2/v8.4 builds succeeded (Go 1.23.2).
 The baseline assembly was disassembled and signed widening verified;
-the scalar parity test passed on the local x86 host. ARM64 execution and
+the scalar parity test passed on the local x86 host. The final 16-lane unroll
+was also cross-compiled at v8.0 and disassembled; the earlier higher-level
+builds tested the 8-lane implementation. ARM64 execution and
 performance remain unverified locally. No ARM64 speedup is claimed.

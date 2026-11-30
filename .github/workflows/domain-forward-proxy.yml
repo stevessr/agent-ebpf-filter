@@ -121,6 +121,12 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: Compile IFC eBPF object on ARM64 host
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm libbpf-dev libelf-dev
+          cd backend/ebpf
+          go generate gen_ifc.go
       - name: Native ARMv8 baseline, scalar parity and benchmarks
         working-directory: backend
         env:
@@ -141,7 +147,7 @@ jobs:
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          for level in v8.0,lse v8.1 v8.2 v8.4 v9.0 v9.2; do
+          for level in v8.0,lse v8.1 v8.2 v8.4 v8.6 v9.0 v9.2 v9.5; do
             GOARM64="$level" go test -c -o "$tmp/native-$level" ./internal/domainforwardproxy
           done
           if grep -m1 '^Features' /proc/cpuinfo | grep -qw atomics; then
