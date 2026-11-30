@@ -291,8 +291,12 @@ func (k *NativeInferenceKernel) classify(token []byte) (string, bool) {
 			bucket := int(hashFeature(token[i:i+n], k.seed) % uint64(k.dimension))
 			base := bucket * k.labelCount
 			bucketWeights := k.weights[base : base+k.labelCount]
-			for labelIndex, weight := range bucketWeights {
-				scores[labelIndex] += int32(weight)
+			if k.labelCount == maxInferenceLabels {
+				addNative32(&scores, (*[32]int8)(bucketWeights))
+			} else {
+				for labelIndex, weight := range bucketWeights {
+					scores[labelIndex] += int32(weight)
+				}
 			}
 		}
 	}
