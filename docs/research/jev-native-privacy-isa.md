@@ -25,8 +25,8 @@ generation, GOAMD64 changes only the userspace Go executable.
 The existing native inference rewrite kernel stores signed INT8 weights in
 bucket-major layout and accumulates INT32 scores. Exactly 32 labels use a
 specialized lane update; other label counts retain the previous scalar loop.
-GOAMD64=v1 or non-amd64 or purego uses scalar; v2 SSE4.1; v3 AVX2;
-v4 AVX-512F. Every variant preserves signed widening and wraparound exactly.
+GOAMD64=v1 or purego uses scalar; v2 SSE4.1; v3 AVX2;
+v4 AVX-512F. ARM64 uses the baseline NEON path described below; other architectures retain scalar. Every variant preserves signed widening and wraparound exactly.
 Compile-time Go ISA levels are minimum CPU requirements, not runtime dispatch:
 keep v1 as the default distributable. v4 may be slower than v3 depending on CPU,
 frequency and working set; select based on end-to-end measurements. No release
@@ -85,3 +85,27 @@ negative result rules out standalone enforcement. The two-head model uses
 the scalar path, not the 32-lane assembly path. Real multilingual/contextual
 privacy, decoded JSON span parity and independent data evaluation are absent.
 Do not use this fixture as a production policy or as proof of privacy.
+
+## ARM64 specialization
+
+AArch64 uses baseline ARMv8-A Advanced SIMD, not a higher minimum ISA.
+The signed widening accumulator consumes eight labels per iteration and
+four with an exact-width tail load. Scalar handles the final 0–3 labels.
+This expands SIMD coverage to every label count from 4 through 32 while
+preserving the 2-head student path. No changes to weight layout, score
+ordering or policy semantics. The purego tag disables all assembly.
+
+GOARM64=v8.0 remains the default for broad compatibility (including Cortex-A53).
+LSE builds may improve unrelated runtime atomics on supported CPUs;
+they do not change this accumulation routine. DotProd/I8MM apply to
+multiply-accumulate/dense matrices, not the current independent signed add
+lanes; SVE/SVE2 and SME are future experiments requiring feature detection,
+runtime/OS register-state compatibility and real measurements. Do not infer
+support from the architecture version alone, or enable them in a generic build.
+
+CI runs native ARM64 baseline and purego parity and benchmarks, compiles
+representative v8/v9 targets, and executes the LSE build only when advertised.
+Local standalone GOARM64=v8.0/v8.1/v8.2/v8.4 builds succeeded (Go 1.23.2).
+The baseline assembly was disassembled and signed widening verified;
+the scalar parity test passed on the local x86 host. ARM64 execution and
+performance remain unverified locally. No ARM64 speedup is claimed.

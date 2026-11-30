@@ -65,7 +65,7 @@ jobs:
             -run '^$' \
             -bench '^Benchmark(RewriteKernelModel(NoMatch|Match|Match200Rules)|RewriteKernelResponseModel|NativeInferenceJSON)$' \
             -benchtime=100x
-      - name: Compile and test native ISA variants
+      - name: Compile and test native x86 ISA variants
         working-directory: backend
         run: |
           set -euo pipefail
@@ -85,47 +85,12 @@ jobs:
               if ! grep -qw "$flag" <<< "$flags"; then supported=false; fi
             done
             if [[ "$supported" == true ]]; then
-              "$tmp/native-$level" -test.run '^TestNative(AccumParity|Inference)' -test.count=1
+              "$tmp/native-$level" -test.run '^TestNative(AccumParity|BucketParity|Inference)' -test.count=1
             else
               echo "::notice::GOAMD64=$level compiled, execution skipped on this CPU"
             fi
           done
-          GOAMD64=v1 go test -tags purego ./internal/domainforwardproxy -run '^TestNativeAccumParity        run: |
-          targets=(
-            backend/internal/domainforwardproxy/*.go
-            backend/codex/capture/handlers/*.go
-            backend/app/forwardproxydomain.go
-            backend/app/forwardproxydomain_test.go
-            backend/app/types.go
-            backend/app/tls/capturesinkcodex.go
-            backend/app/tls/capturetypestls.go
-            backend/app/tls/agentstreamlooptls.go
-            backend/app/handlers/agentsight_conversion.go
-            backend/core/network_types.go
-          )
-          files="$(gofmt -l "${targets[@]}")"
-          test -z "$files" || {
-            echo "$files"
-            gofmt -d "${targets[@]}"
-            exit 1
-          }
-
-  frontend:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: oven-sh/setup-bun@v2
-      - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
-      - name: Agent context parser tests
-        run: bun test tests/agent-context-parsing.test.ts
-      - name: Typecheck and build
-        run: bun run build
-
+          GOAMD64=v1 go test -tags purego ./internal/domainforwardproxy -run '^TestNative(AccumParity|BucketParity)$'
       - name: Verify Go formatting
         run: |
           targets=(
@@ -146,6 +111,42 @@ jobs:
             gofmt -d "${targets[@]}"
             exit 1
           }
+
+  native-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Native ARMv8 baseline, scalar parity and benchmarks
+        working-directory: backend
+        env:
+          CGO_ENABLED: "0"
+          GOARM64: v8.0
+        run: |
+          set -euo pipefail
+          uname -m
+          lscpu
+          go test ./internal/domainforwardproxy -count=1
+          go test -tags purego ./internal/domainforwardproxy -run '^TestNative(AccumParity|BucketParity|Inference)' -count=1
+          go test ./internal/domainforwardproxy -run '^$' -bench '^BenchmarkNative(Accum32|Bucket|InferenceJSON)$' -benchmem -benchtime=100ms -count=3
+      - name: Compile representative ARM ISA targets
+        working-directory: backend
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          for level in v8.0,lse v8.1 v8.2 v8.4 v9.0 v9.2; do
+            GOARM64="$level" go test -c -o "$tmp/native-$level" ./internal/domainforwardproxy
+          done
+          if grep -m1 '^Features' /proc/cpuinfo | grep -qw atomics; then
+            "$tmp/native-v8.0,lse" -test.run '^TestNative(AccumParity|BucketParity|Inference)' -test.count=1
+          fi
 
   frontend:
     runs-on: ubuntu-24.04

@@ -1,4 +1,4 @@
-//go:build !amd64.v2 || purego
+//go:build (!amd64.v2 && !arm64) || purego
 
 package domainforwardproxy
 
