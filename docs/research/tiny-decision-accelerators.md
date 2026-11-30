@@ -86,3 +86,13 @@ future benchmarks; this script does not implement P-32. GPU promotion
 requires parity, real end-to-end throughput and p99 gains at a fixed maximum
 queue delay, memory/energy evidence, and safe CPU fallback or policy-defined
 abstention. GPU must never grant a policy exception or replace IFC.
+
+## Native ARM64 CI evidence (2026-11-30)
+
+[Native reference job](https://github.com/stevessr/agent-ebpf-filter/actions/runs/46452193228/job/141965411283)
+passed scalar, NEON fallback, SDOT, recurrent parity and the LSE build.
+Three-run median K24 step: SDOT 331.9 ns/op, scalar 312.2 ns/op, both
+zero heap allocations. This host's scalar path is faster for the tiny
+model; no general ARM acceleration claim. The domain forward proxy native
+ARM64 job also passed. Real GPU execution and LSM verifier remain separate
+from these tests.
