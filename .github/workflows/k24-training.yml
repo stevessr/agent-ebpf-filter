@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "research/train_k24.py"
+      - "research/train_k24_v2.py"
       - "research/requirements-k24.txt"
       - "backend/internal/tinydecision/**"
       - ".github/workflows/k24-training.yml"
@@ -12,7 +13,7 @@ permissions:
 jobs:
   train:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v6
@@ -26,6 +27,10 @@ jobs:
         env:
           OPENBLAS_NUM_THREADS: "1"
         run: python research/train_k24.py --output "${{ runner.temp }}/k24"
+      - name: Train multi-seed session-aware stress experiment
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: python research/train_k24_v2.py --output "${{ runner.temp }}/k24/v2"
       - uses: actions/upload-artifact@v4
         with:
           name: k24-experimental-only
@@ -59,6 +64,8 @@ jobs:
           K24_PARITY_FILE: ${{ runner.temp }}/k24/parity.json
         run: |
           set -euo pipefail
+          for fixture in "$K24_PARITY_FILE" "$(dirname "$K24_PARITY_FILE")/v2/parity.json"; do
+          export K24_PARITY_FILE="$fixture"
           test -s "$K24_PARITY_FILE"
           go test -tags purego -run '^TestTrainedParity$' -v -count=1
           if [[ "$(go env GOARCH)" == amd64 ]]; then
@@ -81,5 +88,7 @@ jobs:
               fi
             done
           else
-            GOARM64=v8.0 go test -run '^TestTrainedParity$' -v -count=1
+            GOARM64=v8.0 go test -run '^TestTrainedParity
+ -v -count=1
           fi
+          done
