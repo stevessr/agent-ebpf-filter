@@ -13,11 +13,14 @@ No CGO, external runtime, implicit higher minimum ISA or heap allocation.
 
 - amd64 v1: scalar; v2: SSE4.1 widening + PMADDWL; v3: AVX2 widening +
   VPMADDWD; v4: AVX512 VNNI only if CPUID leaf 7 ECX bit 11 is present,
-  otherwise AVX2. GOAMD64 v4 runtime checks OS-enabled AVX512 state.
+  otherwise AVX-VNNI if advertised, else AVX2. GOAMD64 v4 runtime checks OS-enabled AVX512 state.
+  v3 also checks CPUID (7,1).EAX[4] and uses VEX AVX-VNNI when available,
+  without requiring AVX512VL.
 - arm64 v8 baseline: NEON SMULL/SMULL2 and SADDLV; Linux uses SDOT only
-  when AT_HWCAP bit 20 (ASIMDDP) is advertised. Other OSes use NEON
+  when AT_HWCAP bit 20 (ASIMDDP) is advertised; Darwin checks
+  hw.optional.arm.FEAT_DotProd. Other OSes use NEON
   conservatively. purego is always available.
-- AVX-VNNI (without AVX512), AMX, I8MM, SVE/SVE2, SME and NPU are not
+- AMX, I8MM, SVE/SVE2, SME and NPU are not
   implemented. They require measured larger/batched matrix kernels and
   appropriate OS feature gating. A higher GOARM64 level is not evidence of
   actual extension use. No SIMD in standard BPF programs.
@@ -39,7 +42,11 @@ All four local standalone builds passed 8,320 dot cases (lengths 0..64,
 128 trials each) and 8,192 recurrent step cases; v4 AVX2 fallback also
 tested. Linux arm64 and Darwin arm64 cross compilation succeeded. No native
 ARM64 execution available locally. CI now tests actual host capabilities,
-not merely architecture version. Select the fastest measured backend, not
+not merely architecture version. Follow-up AVX-VNNI encoding was verified
+by disassembly; CPUID reported unavailable on the local host, so its test
+skipped execution. v3/v4 parity passed again and Darwin cross compilation
+with sysctl detection succeeded. No Apple execution claimed.
+Select the fastest measured backend, not
 highest ISA. v4 may lose for short vectors.
 
 ## OpenCL iGPU experiment

@@ -1,4 +1,4 @@
-//go:build arm64 && !linux && !purego
+//go:build arm64 && !linux && !darwin && !purego
 
 package tinydecision
 
