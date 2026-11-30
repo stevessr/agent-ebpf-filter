@@ -3,12 +3,14 @@ on:
   pull_request:
     paths:
       - "backend/internal/tinydecision/**"
+      - "research/bench_k24_opencl.py"
       - ".github/workflows/tiny-decision.yml"
 permissions:
   contents: read
 jobs:
   reference:
     strategy:
+      fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
@@ -18,9 +20,64 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache: false
-      - name: Test architecture-neutral reference
+      - name: Native model, scalar oracle, all supported CPU targets
         working-directory: backend/internal/tinydecision
         env:
           GOWORK: "off"
           GO111MODULE: "off"
-        run: go test -count=1 -v
+          CGO_ENABLED: "0"
+          GOMAXPROCS: "1"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          go test -tags purego -count=1 -v
+          if [[ "$(go env GOARCH)" == amd64 ]]; then
+            flags="$(grep -m1 '^flags' /proc/cpuinfo)"
+            for level in v1 v2 v3 v4; do
+              GOAMD64="$level" go test -c -o "$tmp/test-$level"
+              required=""
+              case "$level" in
+                v2) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2" ;;
+                v3) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave" ;;
+                v4) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave avx512f avx512bw avx512cd avx512dq avx512vl" ;;
+              esac
+              supported=true
+              for flag in $required; do
+                if ! grep -qw "$flag" <<< "$flags"; then supported=false; fi
+              done
+              if [[ "$supported" == true ]]; then
+                "$tmp/test-$level" -test.v -test.count=1
+                "$tmp/test-$level" -test.run '^$' -test.bench '^Benchmark(Dot|Step)$' -test.benchmem -test.benchtime=100ms -test.count=3
+              else
+                echo "Compiled $level; hardware execution skipped"
+              fi
+            done
+            GOOS=darwin GOARCH=arm64 GOARM64=v8.0 go test -c -o "$tmp/test-darwin-arm64"
+          else
+            GOARM64=v8.0 go test -count=1 -v
+            GOARM64=v8.0 go test -run '^$' -bench '^Benchmark(Dot|Step)$' -benchmem -benchtime=100ms -count=3
+            GOARM64=v8.0,lse go test -c -o "$tmp/test-lse"
+            if grep -m1 '^Features' /proc/cpuinfo | grep -qw atomics; then
+              "$tmp/test-lse" -test.v -test.count=1
+            fi
+          fi
+  opencl-syntax-and-cpu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy
+      - run: python research/bench_k24_opencl.py --cpu-only --batches 1,8,32,128 --runs 5
+      - name: Compile OpenCL C syntax (no GPU hardware on hosted runner)
+        run: |
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          source = ast.parse(Path("research/bench_k24_opencl.py").read_text())
+          assign = next(n for n in source.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SOURCE" for t in n.targets))
+          Path("/tmp/k24.cl").write_text(ast.literal_eval(assign.value))
+          PY
+          clang -x cl -cl-std=CL1.2 -fsyntax-only /tmp/k24.cl
