@@ -1,0 +1,26 @@
+name: Tiny decision reference
+on:
+  pull_request:
+    paths:
+      - "backend/internal/tinydecision/**"
+      - ".github/workflows/tiny-decision.yml"
+permissions:
+  contents: read
+jobs:
+  reference:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Test architecture-neutral reference
+        working-directory: backend/internal/tinydecision
+        env:
+          GOWORK: "off"
+          GO111MODULE: "off"
+        run: go test -count=1 -v
