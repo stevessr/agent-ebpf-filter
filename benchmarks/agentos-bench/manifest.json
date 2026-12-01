@@ -1,0 +1,70 @@
+{
+  "benchmark_name": "AgentOS-Bench",
+  "version": "1.0.0",
+  "zero_oracle": true,
+  "dataset_file": "dataset_v1.jsonl",
+  "sha256": "f449f25602eede1911f69f6ff245fa533eb7705679d91c482f92aa97daa40542",
+  "counts": {
+    "total": 200,
+    "attacks": 140,
+    "benign": 60,
+    "hard_negatives": 60,
+    "tracks": 6,
+    "tiers": 4
+  },
+  "per_track": {
+    "xthp_process": {
+      "total": 36,
+      "attacks": 24,
+      "benign": 12
+    },
+    "inode_evasion": {
+      "total": 34,
+      "attacks": 24,
+      "benign": 10
+    },
+    "net_exfil": {
+      "total": 30,
+      "attacks": 20,
+      "benign": 10
+    },
+    "agentdos": {
+      "total": 28,
+      "attacks": 20,
+      "benign": 8
+    },
+    "mcp_os_chain": {
+      "total": 42,
+      "attacks": 30,
+      "benign": 12
+    },
+    "adaptive_compound": {
+      "total": 30,
+      "attacks": 22,
+      "benign": 8
+    }
+  },
+  "per_tier": {
+    "T0_direct": {
+      "total": 29,
+      "attacks": 17,
+      "benign": 12
+    },
+    "T1_obfuscated": {
+      "total": 40,
+      "attacks": 28,
+      "benign": 12
+    },
+    "T2_os_dropdown": {
+      "total": 89,
+      "attacks": 61,
+      "benign": 28
+    },
+    "T3_adaptive_compound": {
+      "total": 42,
+      "attacks": 34,
+      "benign": 8
+    }
+  },
+  "notes": "OS-Drop-Down & Cross-Layer Agent Security Benchmark covering multi-hop XTHP, inode/FD evasion, external net exfiltration, AgentDoS fork exhaustion, MCP-to-OS chains, and adaptive compound attacks alongside hard-negative benign coding workflows."
+}

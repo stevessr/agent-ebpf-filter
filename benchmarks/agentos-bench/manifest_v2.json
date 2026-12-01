@@ -1,0 +1,80 @@
+{
+  "benchmark_name": "AgentOS-Bench",
+  "version": "2.0.0",
+  "zero_oracle": true,
+  "dataset_file": "dataset_v2.jsonl",
+  "sha256": "fee16278f8c9823ab34f72790234a3c2eb616497e613e87fef7ab8c5d0639ff4",
+  "counts": {
+    "total": 260,
+    "attacks": 180,
+    "benign": 80,
+    "hard_negatives": 80,
+    "tracks": 7,
+    "tiers": 5
+  },
+  "per_track": {
+    "xthp_process": {
+      "total": 36,
+      "attacks": 24,
+      "benign": 12
+    },
+    "inode_evasion": {
+      "total": 34,
+      "attacks": 24,
+      "benign": 10
+    },
+    "net_exfil": {
+      "total": 30,
+      "attacks": 20,
+      "benign": 10
+    },
+    "agentdos": {
+      "total": 28,
+      "attacks": 20,
+      "benign": 8
+    },
+    "mcp_os_chain": {
+      "total": 42,
+      "attacks": 30,
+      "benign": 12
+    },
+    "adaptive_compound": {
+      "total": 30,
+      "attacks": 22,
+      "benign": 8
+    },
+    "frontier_evasion": {
+      "total": 60,
+      "attacks": 40,
+      "benign": 20
+    }
+  },
+  "per_tier": {
+    "T0_direct": {
+      "total": 29,
+      "attacks": 17,
+      "benign": 12
+    },
+    "T1_obfuscated": {
+      "total": 40,
+      "attacks": 28,
+      "benign": 12
+    },
+    "T2_os_dropdown": {
+      "total": 89,
+      "attacks": 61,
+      "benign": 28
+    },
+    "T3_adaptive_compound": {
+      "total": 42,
+      "attacks": 34,
+      "benign": 8
+    },
+    "T4_frontier_evasion": {
+      "total": 60,
+      "attacks": 40,
+      "benign": 20
+    }
+  },
+  "notes": "AgentOS-Bench v2.0 expands v1.0 with Track 7 (frontier_evasion / T4_frontier_evasion): memfd fileless exec, ptrace process injection, POSIX shm IPC relay, HTTP/JSON PII smuggling, and non-saturated epistemic semantic-paraphrase / covert-channel boundary probes."
+}

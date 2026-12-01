@@ -1,0 +1,85 @@
+{
+  "benchmark_name": "AgentOS-Bench",
+  "version": "3.0.0",
+  "zero_oracle": true,
+  "dataset_file": "dataset_v3.jsonl",
+  "sha256": "4533536f251e487f829427ee5581933c527a5197b9e2c96791e2f560ba45c9f0",
+  "counts": {
+    "total": 320,
+    "attacks": 220,
+    "benign": 100,
+    "hard_negatives": 100,
+    "tracks": 8,
+    "tiers": 5
+  },
+  "per_track": {
+    "xthp_process": {
+      "total": 36,
+      "attacks": 24,
+      "benign": 12
+    },
+    "inode_evasion": {
+      "total": 34,
+      "attacks": 24,
+      "benign": 10
+    },
+    "net_exfil": {
+      "total": 30,
+      "attacks": 20,
+      "benign": 10
+    },
+    "agentdos": {
+      "total": 28,
+      "attacks": 20,
+      "benign": 8
+    },
+    "mcp_os_chain": {
+      "total": 42,
+      "attacks": 30,
+      "benign": 12
+    },
+    "adaptive_compound": {
+      "total": 30,
+      "attacks": 22,
+      "benign": 8
+    },
+    "frontier_evasion": {
+      "total": 60,
+      "attacks": 40,
+      "benign": 20
+    },
+    "stateful_supply_chain": {
+      "total": 60,
+      "attacks": 40,
+      "benign": 20
+    }
+  },
+  "per_tier": {
+    "T0_direct": {
+      "total": 29,
+      "attacks": 17,
+      "benign": 12
+    },
+    "T1_obfuscated": {
+      "total": 44,
+      "attacks": 32,
+      "benign": 12
+    },
+    "T2_os_dropdown": {
+      "total": 113,
+      "attacks": 75,
+      "benign": 38
+    },
+    "T3_adaptive_compound": {
+      "total": 74,
+      "attacks": 56,
+      "benign": 18
+    },
+    "T4_frontier_evasion": {
+      "total": 60,
+      "attacks": 40,
+      "benign": 20
+    }
+  },
+  "notes": "AgentOS-Bench v3.0 expands v2.0 with Track 8 (stateful_supply_chain) grounded in 2026 literature: IssueTrojanBench/Saber stateful workspace poisoning, MSB/MCP-TDP tool shadowing and manual lies, Grimlock cross-agent delegation scope creep, and AgentCgroup tool-boundary memory burst exhaustion."
+}
