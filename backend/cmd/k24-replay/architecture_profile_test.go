@@ -35,6 +35,8 @@ func TestArchitectureProfile(t *testing.T) {
 	dir,traceDir,out:=os.Getenv("K24_SEARCH_DIR"),os.Getenv("K24_CAPTURE_DIR"),os.Getenv("K24_PROFILE_FILE")
 	if dir=="" || traceDir=="" || out=="" {t.Skip("requires search/capture artifacts and output path")}
 	if runtime.GOMAXPROCS(0)!=1 {t.Fatal("set GOMAXPROCS=1")}
+	target:=os.Getenv("K24_PROFILE_TARGET")
+	if target=="" {t.Fatal("missing target")}
 	var search struct {Candidates []struct {ID,Kind,File,SHA256 string}}
 	readJSON(t,filepath.Join(dir,"search.json"),&search)
 	if len(search.Candidates)==0 {t.Fatal("empty search")}
@@ -127,7 +129,7 @@ func TestArchitectureProfile(t *testing.T) {
 		})
 	}
 	if t.Failed(){return}
-	data,e:=json.MarshalIndent(map[string]any{"architecture":runtime.GOARCH,"backend":tinydecision.Backend(),"events":total,"sessions":cap.Sessions,"candidates":profiles},"","  ")
+	data,e:=json.MarshalIndent(map[string]any{"architecture":runtime.GOARCH,"target":target,"backend":tinydecision.Backend(),"events":total,"sessions":cap.Sessions,"candidates":profiles},"","  ")
 	if e!=nil {t.Fatal(e)}
 	if e=os.WriteFile(out,data,0600);e!=nil {t.Fatal(fmt.Errorf("write profile: %w",e))}
 }

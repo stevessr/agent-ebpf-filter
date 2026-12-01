@@ -4,13 +4,14 @@ Never select on held-out test metrics, authorize, or deploy a learned model.
 import argparse
 import hashlib
 import json
-import os
+import math
 from pathlib import Path
 import numpy as np
 import torch
 from torch import nn
 from sklearn.tree import DecisionTreeClassifier
 from train_k24 import Net, integer, proxy_oracle
+import train_k24_v2 as data_source
 from train_k24_v2 import dataset, history_features, metrics, calibrate
 from export_k26_tree import export, predict
 
@@ -53,13 +54,32 @@ def train_net(x, y, recurrent, weight, seed, epochs):
     return model.export()
 
 
+def vector_tree(nodes,flat):
+    # Five bounded node visits; integer thresholds identical to the
+    # scalar exporter. Verify against scalar evaluator in train_tree.
+    feature=np.array([n["feature"] for n in nodes],dtype=np.int32)
+    threshold=np.array([n["threshold"] for n in nodes],dtype=np.int32)
+    left=np.array([n["left"] for n in nodes],dtype=np.int32)
+    right=np.array([n["right"] for n in nodes],dtype=np.int32)
+    scores=np.array([n["score"] for n in nodes],dtype=np.int8)
+    pos=np.zeros(len(flat),dtype=np.int32)
+    for _ in range(5):
+        f=feature[pos]
+        active=np.flatnonzero(f>=0)
+        if not len(active):
+            return scores[pos]
+        n=pos[active]
+        pos[active]=np.where(flat[active,f[active]]<=threshold[n],left[n],right[n])
+    raise ValueError("nonterminal node after bounded traversal")
+
+
 def score(kind, model, x, hx=None):
     if kind == "recurrent":
         return integer(model, x)[1]
     if hx is None:
         hx = history_features(x)
     flat = hx.reshape(-1,26)
-    return np.stack([predict(nodes,flat).reshape(x.shape[:2]) for nodes in model["heads"]],2)
+    return np.stack([vector_tree(nodes,flat).reshape(x.shape[:2]) for nodes in model["heads"]],2)
 
 
 def train_tree(hx,y,features,depth):
@@ -69,7 +89,8 @@ def train_tree(hx,y,features,depth):
         tree.fit(hx[:,:,:features].reshape(-1,features),y[:,:,j].ravel())
         nodes = export(tree)
         flat = hx.reshape(-1,26)
-        p = predict(nodes,flat)
+        p = vector_tree(nodes,flat)
+        np.testing.assert_array_equal(p[:1024],predict(nodes,flat[:1024]))
         expected = np.rint(tree.predict_proba(flat[:,:features])[:,list(tree.classes_).index(1)]*255-128).astype(np.int8)
         np.testing.assert_array_equal(p,expected)
         heads.append(nodes)
@@ -90,13 +111,25 @@ def gate(short,long):
     return failures
 
 
+def long_selection_data(count):
+    # Predeclared label-stratified stress sample. The natural long sequence
+    # generator makes negative burst sessions rare. Keep the first count
+    # runs per family, plus every additional burst-negative run from a
+    # fixed pool of 2000/family. No predictions used to select examples.
+    pool=max(2000,count)
+    x,y=dataset("validation",pool,128,8811)
+    ix=np.arange(len(x))
+    keep=(ix%pool<count)|(~y[:,:,2].any(1))
+    return x[keep],y[keep]
+
+
 def select_data(count):
     # Identical family generator, disjoint RNG streams. This is not
     # independent real-world data. No test arrays created in search stage.
     return (dataset("train",count,24,1101),
             dataset("validation",count,24,2202),
             dataset("validation",count,32,7711),
-            dataset("validation",count,128,8811))
+            long_selection_data(count))
 
 
 def search(out,count,epochs):
@@ -135,7 +168,7 @@ def search(out,count,epochs):
     np.testing.assert_array_equal(rule_short,ys)
     np.testing.assert_array_equal(rule_long,yl)
     report={"synthetic_labels":True,"count_per_family":count,"epochs":epochs,"seeds":SEEDS,
-            "test_used":False,"constraints":{"recall_lcb":RESEARCH_MIN_RECALL_LCB,"fpr_ucb":RESEARCH_MAX_FPR_UCB,"min_support":MIN_SUPPORT,"max_step_ns":MAX_STEP_NS,"max_payload":MAX_PAYLOAD,"max_state":MAX_STATE},
+            "test_used":False,"selection_sizes":{"train":list(x.shape),"calibration":list(xc.shape),"selection":list(xs.shape),"long_selection":list(xl.shape)},"long_selection_sampling":"first count per family plus all burst-negative runs from a fixed 2000/family pool; not natural prevalence","constraints":{"recall_lcb":RESEARCH_MIN_RECALL_LCB,"fpr_ucb":RESEARCH_MAX_FPR_UCB,"min_support":MIN_SUPPORT,"max_step_ns":MAX_STEP_NS,"max_payload":MAX_PAYLOAD,"max_state":MAX_STATE},
             "rule_oracle":{"selection":metrics(rule_short,ys,[1]*4),"long_selection":metrics(rule_long,yl,[1]*4),"definition":"exact generator predicate; not independently validated safety logic"},
             "candidates":rows}
     dump(out/"search.json",report)
@@ -153,7 +186,9 @@ def finalize(out,profiles):
     candidates=search_report["candidates"]; by_id={c["id"]:c for c in candidates}
     selected={}; report={}
     for path in profiles:
-        profile=json.loads(path.read_text()); arch=profile["architecture"]
+        profile=json.loads(path.read_text()); arch=profile["target"]
+        if not ((arch in {"amd64-v1","amd64-v2","amd64-v3","amd64-v4"} and profile["architecture"]=="amd64") or (arch=="arm64-v8.0" and profile["architecture"]=="arm64")):
+            raise ValueError("unexpected target")
         if arch in report or set(profile["candidates"])!=set(by_id):
             raise ValueError("duplicate architecture or incomplete profile")
         if profile["events"]<=0 or profile["sessions"]<=0:
@@ -163,7 +198,7 @@ def finalize(out,profiles):
             p=profile["candidates"][cid]
             if digest(out/c["file"])!=c["sha256"] or p["sha256"]!=c["sha256"]:
                 raise ValueError("candidate changed between search/profile")
-            if p["coverage"]!=1 or p["parity_steps"]<=0 or len(p["ns_per_op"])!=3 or any(v<=0 for v in p["ns_per_op"]):
+            if p["coverage"]!=1 or p["parity_steps"]<=0 or len(p["ns_per_op"])!=3 or any(not math.isfinite(v) or v<=0 for v in p["ns_per_op"]):
                 raise ValueError("invalid measured profile")
             cost=float(np.median(p["ns_per_op"]))
             ms=[h for s in c["seeds"] for split in ("selection","long_selection") for h in s[split].values()]
@@ -182,14 +217,18 @@ def finalize(out,profiles):
         winner=min(frontier,key=lambda r:(r["median_ns"],r["objectives"][3],r["objectives"][4],r["objectives"][0],r["objectives"][1],r["id"])) if frontier else None
         selected[arch]=winner["id"] if winner else None
         report[arch]={"backend":profile["backend"],"events":profile["events"],"sessions":profile["sessions"],"candidates":ranked,"pareto":[r["id"] for r in frontier],"selected":selected[arch]}
-    if set(selected)!={"amd64","arm64"}:
-        raise ValueError("both native architectures required")
+    if not {"amd64-v1","arm64-v8.0"}<=set(selected):
+        raise ValueError("both native baseline architectures required")
     # Freeze choice before reading any held-out test arrays.
     decision={"experimental_only":True,"production_promotion":False,"reason":"procedural labels, no independent real-world risk annotations; exact synthetic rule oracle already matches labels",
               "selection_only":True,"selected":selected,"profiles":report}
     dump(out/"selection.json",decision)
     n=search_report["count_per_family"]
-    xt,yt=dataset("test",n,32,3303); xl,yl=dataset("test",n,128,4404)
+    # New template IDs and seeds, never use the v2 reported test arrays.
+    # The generator and some hook-frequency distributions still overlap.
+    data_source.FAMILIES["architecture_test"]=(13,14,15,16)
+    xt,yt=dataset("architecture_test",n,32,9933)
+    xl,yl=dataset("architecture_test",n,128,9944)
     ht,hl=map(history_features,(xt,xl))
     tests={}
     for cid in sorted({v for v in selected.values() if v is not None}):
