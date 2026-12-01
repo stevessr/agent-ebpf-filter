@@ -13,6 +13,8 @@ on:
       - "research/train_k24*.py"
       - "research/search_k24_architecture.py"
       - "research/compact_k26.py"
+      - "research/matrix_k24.py"
+      - "research/test_matrix_k24.py"
       - "research/test_compact_k26.py"
       - "research/test_search_k24_architecture.py"
       - "research/export_k26_tree.py"
@@ -78,6 +80,7 @@ jobs:
         run: |
           python -m unittest discover -s research -p test_search_k24_architecture.py
           python -m unittest discover -s research -p test_compact_k26.py
+          python -m unittest discover -s research -p test_matrix_k24.py
           python research/search_k24_architecture.py search --output "$RUNNER_TEMP/k24-search"
       - uses: actions/upload-artifact@v4
         with:
@@ -92,7 +95,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.0.0

@@ -15,6 +15,7 @@ import train_k24_v2 as data_source
 from train_k24_v2 import dataset, history_features, metrics, calibrate
 from export_k26_tree import export, predict
 import compact_k26
+import matrix_k24
 
 SEEDS = (42, 43, 44)
 RESEARCH_MIN_RECALL_LCB = .90
@@ -77,6 +78,8 @@ def vector_tree(nodes,flat):
 def score(kind, model, x, hx=None):
     if kind == "recurrent":
         return integer(model, x)[1]
+    if kind=="matrix":
+        return matrix_k24.integer(model,x)
     if hx is None:
         hx = history_features(x)
     if kind=="compact":
@@ -158,15 +161,28 @@ def search(out,count,epochs):
         row["validation_pass"]=not any(m["failures"] for m in seed_metrics)
         rows.append(row)
         print(name,"validation_pass",row["validation_pass"],flush=True)
+        for split in ("selection","long_selection"):
+            heads=[h for seed in seed_metrics for h in seed[split].values()]
+            acc=[(h["tp"]+h["tn"])/max(1,h["tp"]+h["tn"]+h["fp"]+h["fn"]) for h in heads]
+            f1=[2*h["tp"]/max(1,2*h["tp"]+h["fp"]+h["fn"]) for h in heads]
+            print("MATRIX_VALIDATION",json.dumps({"id":name,"split":split,"accuracy_macro_mean":float(np.mean(acc)),
+                "f1_macro_mean":float(np.mean(f1)),"min_event_recall":min(h["recall"] for h in heads),
+                "max_event_fpr":max(h["fpr"] for h in heads),"min_strict_recall":min(h["strict_run_recall"] for h in heads),
+                "max_negative_run_fpr":max(h["negative_run_fpr"] for h in heads),
+                "min_recall_lcb":min(h["strict_run_recall_ci"][0] for h in heads),
+                "max_fpr_ucb":max(h["negative_run_fpr_ci"][1] for h in heads)}),flush=True)
     for dim in (24,26):
         for depth in (1,2,3,4):
             model=train_tree(hx,y,dim,depth)
             record(f"K{dim}-tree-d{depth}","tree",[(42,model)],5*sum(map(len,model["heads"])),8,4*depth)
     # Stateless model uses the same 802-byte/16-byte recurrent runtime;
     # zero weights are not credited as removed storage or instructions.
+    fixed_group=None
     for name,recurrent,weight in (("K24-static16",False,.5),("K24-R16-event",True,0.),("K24-R16-group",True,.5)):
         models=[(seed,train_net(x,y,recurrent,weight,seed,epochs)) for seed in SEEDS]
         record(name,"recurrent",models,802,16,0)
+        if name=="K24-R16-group":
+            fixed_group=models
     # Ablations train on the same dataset with one history feature
     # constant. A tree cannot split on a constant feature; verify export.
     for name,masked in (("K26-tree-age-only",25),("K26-tree-count-only",24)):
@@ -174,10 +190,19 @@ def search(out,count,epochs):
         model=train_tree(a,y,26,4)
         assert all(n["feature"]!=masked for h in model["heads"] for n in h)
         record(name,"tree",[(42,model)],5*sum(map(len,model["heads"])),8,16)
-    for width in (0,4,8,16):
+    for width in (0,2,4,6,8,12,16,20,24,32):
         models=[(seed,compact_k26.train(hx,y,width,seed,epochs)) for seed in SEEDS]
         name="K26-affine" if width==0 else f"K26-MLP{width}"
         record(name,"compact",models,compact_k26.payload(width),8,0)
+    for width in (4,8,12):
+        models=[(seed,matrix_k24.train(x,y,width,seed,epochs)) for seed in SEEDS]
+        record(f"K24-R{width}-matrix","matrix",models,matrix_k24.payload(width),16,0)
+    # R16 matched-weight layout comparison, no redundant training.
+    assert fixed_group is not None
+    models=[(seed,matrix_k24.from_fixed(m)) for seed,m in fixed_group]
+    for (_,old),(_,new) in zip(fixed_group,models):
+        np.testing.assert_array_equal(integer(old,xs)[1],matrix_k24.integer(new,xs))
+    record("K24-R16-matrix","matrix",models,802,16,0)
     rule_short,rule_long=proxy_oracle(xs),proxy_oracle(xl)
     np.testing.assert_array_equal(rule_short,ys)
     np.testing.assert_array_equal(rule_long,yl)
@@ -240,15 +265,25 @@ def finalize(out,profiles):
     n=search_report["count_per_family"]
     # New template IDs and seeds, never use the v2 reported test arrays.
     # The generator and some hook-frequency distributions still overlap.
-    data_source.FAMILIES["architecture_test"]=(17,18,19,20)
-    xt,yt=dataset("architecture_test",n,32,19933)
-    xl,yl=dataset("architecture_test",n,128,19944)
+    data_source.FAMILIES["architecture_test"]=(21,22,23,24)
+    xt,yt=dataset("architecture_test",n,32,29933)
+    xl,yl=dataset("architecture_test",n,128,29944)
     ht,hl=map(history_features,(xt,xl))
     tests={}
-    for cid in sorted({v for v in selected.values() if v is not None}):
+    # Descriptive held-out comparison of every frozen seed42 representative.
+    # No reselection, no claim of unbiased future NAS performance.
+    for cid in sorted(by_id):
         c=by_id[cid]; m=json.loads((out/c["file"]).read_text())
         tests[cid]={"test":metrics(score(c["kind"],m["model"],xt,ht),yt,m["thresholds"]),
                     "long_test":metrics(score(c["kind"],m["model"],xl,hl),yl,m["thresholds"])}
+    for cid,sp in tests.items():
+        for split,heads in sp.items():
+            vals=list(heads.values())
+            print("MATRIX_HELDOUT",json.dumps({"id":cid,"split":split,
+                "accuracy_macro_mean":float(np.mean([(h["tp"]+h["tn"])/max(1,h["tp"]+h["tn"]+h["fp"]+h["fn"]) for h in vals])),
+                "f1_macro_mean":float(np.mean([2*h["tp"]/max(1,2*h["tp"]+h["fp"]+h["fn"]) for h in vals])),
+                "min_event_recall":min(h["recall"] for h in vals),"max_event_fpr":max(h["fpr"] for h in vals),
+                "min_strict_recall":min(h["strict_run_recall"] for h in vals),"max_negative_run_fpr":max(h["negative_run_fpr"] for h in vals)}),flush=True)
     decision["heldout"]=tests
     decision["selection_only"]=False
     decision["rule_test"]=metrics(proxy_oracle(xt),yt,[1]*4)
