@@ -14,6 +14,10 @@ on:
       - "research/search_k24_architecture.py"
       - "research/compact_k26.py"
       - "research/matrix_k24.py"
+      - "research/precision_k26.py"
+      - "research/test_precision_k26.py"
+      - "research/precision_native.cpp"
+      - "research/profile_precision.py"
       - "research/test_matrix_k24.py"
       - "research/test_compact_k26.py"
       - "research/test_search_k24_architecture.py"
@@ -178,5 +182,57 @@ jobs:
         with:
           name: k24-architecture-selection-report
           path: ${{ runner.temp }}/k24-search
+          if-no-files-found: error
+          retention-days: 14
+  precision-feature-study:
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: k24-real-kernel-capture
+          path: ${{ runner.temp }}/k24-live
+      - name: Train paired FP32 baselines and compare nine weight formats
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+        run: |
+          python -m pip install -r research/requirements-k24.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m unittest discover -s research -p test_precision_k26.py
+          python research/precision_k26.py --capture "$RUNNER_TEMP/k24-live" --output "$RUNNER_TEMP/k26-precision"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k26-precision-study
+          path: ${{ runner.temp }}/k26-precision
+          if-no-files-found: error
+          retention-days: 14
+  precision-native:
+    needs: precision-feature-study
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: k26-precision-study
+          path: ${{ runner.temp }}/k26-precision
+      - name: Native packed and resident FP32 compute comparison
+        run: |
+          g++ -std=c++17 -O3 -march=native -ffp-contract=off -Wall -Wextra -Werror research/precision_native.cpp -o "$RUNNER_TEMP/precision-native"
+          python3 research/profile_precision.py --fixtures "$RUNNER_TEMP/k26-precision" --binary "$RUNNER_TEMP/precision-native" --output "$RUNNER_TEMP/precision-profile.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k26-precision-native-${{ matrix.runner }}
+          path: ${{ runner.temp }}/precision-profile.json
           if-no-files-found: error
           retention-days: 14
