@@ -15,6 +15,9 @@ for config in $(find /boot -maxdepth 1 -name 'config-*-generic' | sort -Vr); do
 done
 [[ -n "$kernel" ]] || { echo "No generic kernel with BPF LSM and BTF" >&2; exit 1; }
 printf '%s\n' "$kernel" > "$out/kernel-image.txt"
+# Ubuntu may install signed kernel images with root-only read permission.
+sudo install -m 0644 "$kernel" "$tmp/vmlinuz"
+kernel="$tmp/vmlinuz"
 root="$tmp/root"
 mkdir -p "$root"/{bin,dev,proc,sys,tmp}
 cp /bin/busybox "$root/bin/busybox"
