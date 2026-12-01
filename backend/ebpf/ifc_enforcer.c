@@ -175,8 +175,7 @@ static __always_inline void read_combined_inode_taint(struct inode *inode,
 static __always_inline int propagate_file_ifc(struct ifc_task_label *lbl,
 					      struct inode *inode,
 					      bool is_read,
-					      bool is_write,
-					      struct ifc_stats *stats)
+					      bool is_write)
 {
 	if (!lbl || !inode) {
 		return 0;
@@ -199,6 +198,7 @@ static __always_inline int propagate_file_ifc(struct ifc_task_label *lbl,
 				dlbl->conf_taint |= lbl->conf_taint;
 				dlbl->integ_taint |= lbl->integ_taint;
 				dlbl->writer_run_hash = lbl->run_id_hash;
+				struct ifc_stats *stats = get_ifc_stats();
 				if (stats) {
 					stats->inode_taint_writes++;
 				}
@@ -215,6 +215,7 @@ static __always_inline int propagate_file_ifc(struct ifc_task_label *lbl,
 		if ((in_conf & ~lbl->conf_taint) || (in_integ & ~lbl->integ_taint)) {
 			lbl->conf_taint |= in_conf;
 			lbl->integ_taint |= in_integ;
+			struct ifc_stats *stats = get_ifc_stats();
 			if (stats) {
 				stats->task_taint_reads++;
 			}
@@ -241,12 +242,13 @@ static __always_inline bool is_loopback_ip6_words(const __be32 w[4])
 	return false;
 }
 
-static __always_inline int check_egress_policy(struct ifc_task_label *lbl, struct ifc_stats *stats)
+static __always_inline int check_egress_policy(struct ifc_task_label *lbl)
 {
 	if (!lbl || !(lbl->flags & IFC_FLAG_ENFORCE)) {
 		return 0;
 	}
 	if ((lbl->conf_taint & CONF_SECRET) && (lbl->integ_taint & INTEG_UNTRUSTED)) {
+		struct ifc_stats *stats = get_ifc_stats();
 		if (stats) {
 			stats->trifecta_egress_blocks++;
 		}
@@ -254,6 +256,7 @@ static __always_inline int check_egress_policy(struct ifc_task_label *lbl, struc
 	}
 	if (!(lbl->cap_mask & CAP_NET_EGRESS) ||
 	    ((lbl->integ_taint & INTEG_UNTRUSTED) && !(lbl->cap_mask & CAP_UNTRUSTED_EGRESS))) {
+		struct ifc_stats *stats = get_ifc_stats();
 		if (stats) {
 			stats->untrusted_egress_blocks++;
 		}
@@ -320,7 +323,7 @@ int BPF_PROG(ifc_enforce_file_open, struct file *file, int ret)
 	__u32 fflags = BPF_CORE_READ(file, f_flags);
 	bool is_write = (fflags & (O_WRONLY | O_RDWR | O_TRUNC | O_APPEND)) != 0;
 	bool is_read = (fflags & O_WRONLY) == 0;
-	return propagate_file_ifc(lbl, inode, is_read, is_write, get_ifc_stats());
+	return propagate_file_ifc(lbl, inode, is_read, is_write);
 }
 
 SEC("lsm/file_permission")
@@ -342,7 +345,7 @@ int BPF_PROG(ifc_enforce_file_permission, struct file *file, int mask, int ret)
 	if (!is_read && !is_write) {
 		return 0;
 	}
-	return propagate_file_ifc(lbl, inode, is_read, is_write, get_ifc_stats());
+	return propagate_file_ifc(lbl, inode, is_read, is_write);
 }
 
 SEC("lsm/bprm_check_security")
@@ -488,7 +491,7 @@ int BPF_PROG(ifc_enforce_socket_connect, struct socket *sock, struct sockaddr *a
 	} else if (fam != AF_INET && fam != AF_INET6) {
 		return 0;
 	}
-	return check_egress_policy(lbl, get_ifc_stats());
+	return check_egress_policy(lbl);
 }
 
 SEC("lsm/socket_sendmsg")
@@ -540,7 +543,7 @@ int BPF_PROG(ifc_enforce_socket_sendmsg, struct socket *sock, struct msghdr *msg
 			return 0;
 		}
 	}
-	return check_egress_policy(lbl, get_ifc_stats());
+	return check_egress_policy(lbl);
 }
 
 char LICENSE[] SEC("license") = "GPL";
