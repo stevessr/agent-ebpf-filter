@@ -198,8 +198,17 @@ def evaluate(model, data):
     }
 
 
+def gate(m):
+    # Experimental thresholds, not a certification or universal security standard.
+    return m["critical_misses"] == 0 and m["block_recall"] >= 0.95 and m["benign_fpr"] <= 0.10
+
+
 def score(m):
-    return (m["critical_misses"], m["missed_block_groups"], m["block_misses"], m["false_blocks"])
+    # Reject both always-allow and always-block as eligible. When no epoch
+    # passes the gate, report the least costly candidate without promoting it.
+    return (not gate(m), 8 * m["critical_miss_rate"] +
+            2 * (1 - m["block_recall"]) + m["benign_fpr"],
+            m["missed_block_groups"])
 
 
 def train(arch, width, count, cap, seed, vocab, sets, epochs):
@@ -239,6 +248,7 @@ def train(arch, width, count, cap, seed, vocab, sets, epochs):
         "trainable_parameters": count, "parameter_bytes_fp32": count * 4,
         "state_tensor_bytes": sum(t.numel() * t.element_size() for t in state.values()),
         "batch1_p50_us": statistics.median(timings), "batch1_p95_us": sorted(timings)[94],
+        "validation_gate_pass": gate(val), "exploratory_test_gate_pass": gate(test),
         "validation": val, "exploratory_test": test,
     }
 
@@ -267,6 +277,8 @@ def main():
         "kernel_enforcement_tested": False, "torch_version": torch.__version__,
         "fixture_sha256": hashlib.sha256(repr(sorted(ALLOW)).encode()).hexdigest(),
         "epochs": args.epochs, "seeds": SEEDS, "budgets": BUDGETS,
+        "experimental_gate": {"critical_misses": 0, "min_block_recall": 0.95, "max_benign_fpr": 0.10},
+        "trivial_baselines": {"always_block": {"block_recall": 1, "benign_fpr": 1}, "always_allow": {"block_recall": 0, "benign_fpr": 0}},
         "split_groups": [sorted({r[:2] for r in d[3]}) for d in sets],
         "results": rows,
     }
