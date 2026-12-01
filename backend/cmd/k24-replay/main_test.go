@@ -35,3 +35,15 @@ func TestCandidateShape(t *testing.T) {
 	if err:=os.WriteFile(p,[]byte(`{"experimental_only":true,"model":{"W":[]},"thresholds":[0,0,0,0]}`),0600);err!=nil {t.Fatal(err)}
 	if _,_,err:=load(p,"recurrent");err==nil {t.Fatal("missing dimensions accepted")}
 }
+
+func TestMalformedCandidate(t *testing.T) {
+	p := filepath.Join(t.TempDir(),"candidate.json")
+	for _, data := range []string{
+		`{"experimental_only":true,"experimental_only":true,"model":{},"thresholds":[0,0,0,0]}`,
+		`{"experimental_only":true,"model":{},"thresholds":[0,0,null,0]}`,
+		`{"experimental_only":true,"model":{"heads":[[{"feature":-1,"left":0,"right":0,"score":1}]]},"thresholds":[0,0,0,0]}`,
+	} {
+		if err := os.WriteFile(p,[]byte(data),0600); err!=nil {t.Fatal(err)}
+		if _,_,err := load(p,"tree");err==nil { t.Fatal("accepted malformed candidate") }
+	}
+}

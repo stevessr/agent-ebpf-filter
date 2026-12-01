@@ -106,8 +106,11 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang llvm libbpf-dev libelf-dev
-          go generate ./ebpf/gen_ifc.go
+          sudo apt-get install -y protobuf-compiler clang llvm libbpf-dev libelf-dev
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          mkdir -p pb
+          protoc --go_out=pb --go_opt=paths=source_relative -I ../proto ../proto/tracker_common.proto ../proto/tracker_events.proto ../proto/tracker_registration.proto ../proto/tracker_system.proto ../proto/tracker_config.proto ../proto/tracker_shell.proto
+          go generate ./ebpf
           go test ./internal/agentifc -run '^TestTinyPreHookObservation$' -count=1 -v
       - name: Test independent-label evaluation
         run: python -m unittest discover -s research -p test_eval_k24_replay.py

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"agent-ebpf-filter/internal/tinydecision"
 )
@@ -18,7 +19,7 @@ import (
 type recurrentWire struct {
 	W [][]int8
 	B []int32
-	Alpha []uint8
+	Alpha []int16
 	V [][]int8
 	C []int32
 	Shift *uint8
@@ -31,7 +32,45 @@ type envelope struct {
 	Thresholds []int16 `json:"thresholds"`
 }
 
+// checkJSON rejects ambiguous duplicate keys and null scalar/array elements
+// before typed decoding. Candidate size is bounded before this check.
+func checkJSON(d *json.Decoder, depth int) error {
+	if depth > 8 { return errors.New("model nesting too deep") }
+	t, err := d.Token()
+	if err != nil { return err }
+	if t == nil { return errors.New("null in candidate") }
+	switch t {
+	case json.Delim('{'):
+		seen := map[string]bool{}
+		for d.More() {
+			key, err := d.Token()
+			if err != nil { return err }
+			k, ok := key.(string)
+			if !ok { return errors.New("invalid model field") }
+			k = strings.ToLower(k)
+			if seen[k] { return errors.New("duplicate model field") }
+			seen[k] = true
+			if err := checkJSON(d, depth+1); err != nil { return err }
+		}
+		end, err := d.Token()
+		if err != nil || end != json.Delim('}') { return errors.New("invalid model object") }
+	case json.Delim('['):
+		for d.More() {
+			if err := checkJSON(d, depth+1); err != nil { return err }
+		}
+		end, err := d.Token()
+		if err != nil || end != json.Delim(']') { return errors.New("invalid model array") }
+	case json.Delim('}'), json.Delim(']'):
+		return errors.New("invalid model delimiter")
+	}
+	return nil
+}
+
 func decodeStrict(data []byte, dest any) error {
+	check := json.NewDecoder(bytes.NewReader(data))
+	check.UseNumber()
+	if err := checkJSON(check, 0); err != nil { return err }
+	if _, err := check.Token(); err != io.EOF { return errors.New("trailing model data") }
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if err := d.Decode(dest); err != nil { return err }
@@ -52,8 +91,23 @@ func load(path, kind string) (*tinydecision.Kernel, *tinydecision.HistoryTree, e
 	for _, t := range env.Thresholds { if t < -128 || t > 128 { return nil,nil,errors.New("threshold out of range") } }
 	switch kind {
 	case "tree":
-		var m tinydecision.HistoryTreeModel
-		if err := decodeStrict(env.Model, &m); err != nil { return nil,nil,err }
+		var w struct {
+			Heads [][]struct {
+				Feature *int8 `json:"feature"`
+				Threshold *uint8 `json:"threshold"`
+				Left *uint8 `json:"left"`
+				Right *uint8 `json:"right"`
+				Score *int8 `json:"score"`
+			} `json:"heads"`
+		}
+		if err := decodeStrict(env.Model, &w); err != nil { return nil,nil,err }
+		m := tinydecision.HistoryTreeModel{Heads: make([][]tinydecision.HistoryNode,len(w.Heads))}
+		for i, nodes := range w.Heads {
+			for _, n := range nodes {
+				if n.Feature==nil || n.Threshold==nil || n.Left==nil || n.Right==nil || n.Score==nil { return nil,nil,errors.New("missing tree node field") }
+				m.Heads[i]=append(m.Heads[i],tinydecision.HistoryNode{Feature:*n.Feature,Threshold:*n.Threshold,Left:*n.Left,Right:*n.Right,Score:*n.Score})
+			}
+		}
 		k, err := tinydecision.NewHistoryTree(m)
 		return nil,k,err
 	case "recurrent":
@@ -63,7 +117,8 @@ func load(path, kind string) (*tinydecision.Kernel, *tinydecision.HistoryTree, e
 		m := tinydecision.Model{Shift:*w.Shift,OutShift:*w.OutShift}
 		for i, row := range w.W { if len(row)!=40 { return nil,nil,errors.New("invalid recurrent row") }; copy(m.W[i][:],row) }
 		for i, row := range w.V { if len(row)!=16 { return nil,nil,errors.New("invalid output row") }; copy(m.V[i][:],row) }
-		copy(m.B[:],w.B); copy(m.Alpha[:],w.Alpha); copy(m.C[:],w.C)
+		copy(m.B[:],w.B); copy(m.C[:],w.C)
+		for i,a:=range w.Alpha { if a<0 || a>128 { return nil,nil,errors.New("invalid recurrent gate") }; m.Alpha[i]=uint8(a) }
 		k,err:=tinydecision.New(m)
 		return k,nil,err
 	default:
