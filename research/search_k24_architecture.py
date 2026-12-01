@@ -1,0 +1,221 @@
+"""Bounded architecture search. All labels are procedural proxy labels.
+Never select on held-out test metrics, authorize, or deploy a learned model.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import numpy as np
+import torch
+from torch import nn
+from sklearn.tree import DecisionTreeClassifier
+from train_k24 import Net, integer, proxy_oracle
+from train_k24_v2 import dataset, history_features, metrics, calibrate
+from export_k26_tree import export, predict
+
+SEEDS = (42, 43, 44)
+RESEARCH_MIN_RECALL_LCB = .90
+RESEARCH_MAX_FPR_UCB = .10
+MIN_SUPPORT = 30
+MAX_STEP_NS = 1000.0
+MAX_PAYLOAD = 802
+MAX_STATE = 16
+
+
+def dump(path, data):
+    path.write_text(json.dumps(data, indent=2, allow_nan=False)+"\n")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def train_net(x, y, recurrent, weight, seed, epochs):
+    torch.manual_seed(seed)
+    model = Net(recurrent)
+    opt = torch.optim.Adam(model.parameters(), lr=.008)
+    xx = torch.tensor(x, dtype=torch.float32)/127
+    yy = torch.tensor(y, dtype=torch.float32)
+    pos_weight = ((1-yy.mean((0,1)))/yy.mean((0,1)).clamp_min(.001)).clamp(1,20)
+    for _ in range(epochs):
+        for idx in torch.randperm(len(xx)).split(128):
+            z = model(xx[idx]); t = yy[idx]
+            loss = nn.functional.binary_cross_entropy_with_logits(z,t,pos_weight=pos_weight)
+            if weight:
+                has=t.bool().any(1)
+                worst_pos=z.masked_fill(~t.bool(),16).amin(1)
+                worst_neg=z.amax(1)
+                loss += weight*torch.where(has,nn.functional.softplus(-worst_pos),nn.functional.softplus(worst_neg)).mean()
+            opt.zero_grad(); loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(),2)
+            opt.step()
+    return model.export()
+
+
+def score(kind, model, x, hx=None):
+    if kind == "recurrent":
+        return integer(model, x)[1]
+    if hx is None:
+        hx = history_features(x)
+    flat = hx.reshape(-1,26)
+    return np.stack([predict(nodes,flat).reshape(x.shape[:2]) for nodes in model["heads"]],2)
+
+
+def train_tree(hx,y,features,depth):
+    heads = []
+    for j in range(4):
+        tree = DecisionTreeClassifier(max_depth=depth,min_samples_leaf=4,random_state=42)
+        tree.fit(hx[:,:,:features].reshape(-1,features),y[:,:,j].ravel())
+        nodes = export(tree)
+        flat = hx.reshape(-1,26)
+        p = predict(nodes,flat)
+        expected = np.rint(tree.predict_proba(flat[:,:features])[:,list(tree.classes_).index(1)]*255-128).astype(np.int8)
+        np.testing.assert_array_equal(p,expected)
+        heads.append(nodes)
+    return {"heads":heads}
+
+
+def gate(short,long):
+    # Long sequences can have few negative runs; insufficient support is
+    # reported, not silently interpreted as a perfect confidence bound.
+    failures=[]
+    for split,result in (("selection",short),("long_selection",long)):
+        for head,m in result.items():
+            if m["positive_runs"] < MIN_SUPPORT or m["negative_runs"] < MIN_SUPPORT:
+                failures.append(f"{split}:{head}:insufficient_support")
+            elif (m["strict_run_recall_ci"][0] < RESEARCH_MIN_RECALL_LCB or
+                  m["negative_run_fpr_ci"][1] > RESEARCH_MAX_FPR_UCB):
+                failures.append(f"{split}:{head}:risk_bounds")
+    return failures
+
+
+def select_data(count):
+    # Identical family generator, disjoint RNG streams. This is not
+    # independent real-world data. No test arrays created in search stage.
+    return (dataset("train",count,24,1101),
+            dataset("validation",count,24,2202),
+            dataset("validation",count,32,7711),
+            dataset("validation",count,128,8811))
+
+
+def search(out,count,epochs):
+    torch.set_num_threads(1); torch.use_deterministic_algorithms(True)
+    (x,y),(xc,yc),(xs,ys),(xl,yl)=select_data(count)
+    out.mkdir(parents=True,exist_ok=True)
+    hc,hs,hl,hx=map(history_features,(xc,xs,xl,x))
+    rows=[]
+    def record(name,kind,models,payload,state,branches):
+        seed_metrics=[]
+        for seed,model in models:
+            qc=score(kind,model,xc,hc)
+            ts=calibrate(qc,yc,True)
+            qs=score(kind,model,xs,hs); ql=score(kind,model,xl,hl)
+            short,long=metrics(qs,ys,ts),metrics(ql,yl,ts)
+            seed_metrics.append({"seed":seed,"thresholds":ts,"selection":short,"long_selection":long,"failures":gate(short,long)})
+            # Fixed representative: first seed, not best test or val seed.
+            if seed==models[0][0]:
+                path=out/(name+".json")
+                dump(path,{"experimental_only":True,"model":model,"thresholds":ts})
+                dump(out/(name+".parity.json"),{"cases":[{"x":a.tolist(),"y":b.tolist()} for a,b in zip(xs[:8],qs[:8])]+[{"x":a.tolist(),"y":b.tolist()} for a,b in zip(xl[:4],ql[:4])]})
+        row={"id":name,"kind":kind,"file":name+".json","sha256":digest(out/(name+".json")),"payload_bytes":payload,"state_bytes":state,"max_branches":branches,"seeds":seed_metrics}
+        row["validation_pass"]=not any(m["failures"] for m in seed_metrics)
+        rows.append(row)
+        print(name,"validation_pass",row["validation_pass"],flush=True)
+    for dim in (24,26):
+        for depth in (1,2,3,4):
+            model=train_tree(hx,y,dim,depth)
+            record(f"K{dim}-tree-d{depth}","tree",[(42,model)],5*sum(map(len,model["heads"])),8,4*depth)
+    # Stateless model uses the same 802-byte/16-byte recurrent runtime;
+    # zero weights are not credited as removed storage or instructions.
+    for name,recurrent,weight in (("K24-static16",False,.5),("K24-R16-event",True,0.),("K24-R16-group",True,.5)):
+        models=[(seed,train_net(x,y,recurrent,weight,seed,epochs)) for seed in SEEDS]
+        record(name,"recurrent",models,802,16,0)
+    rule_short,rule_long=proxy_oracle(xs),proxy_oracle(xl)
+    np.testing.assert_array_equal(rule_short,ys)
+    np.testing.assert_array_equal(rule_long,yl)
+    report={"synthetic_labels":True,"count_per_family":count,"epochs":epochs,"seeds":SEEDS,
+            "test_used":False,"constraints":{"recall_lcb":RESEARCH_MIN_RECALL_LCB,"fpr_ucb":RESEARCH_MAX_FPR_UCB,"min_support":MIN_SUPPORT,"max_step_ns":MAX_STEP_NS,"max_payload":MAX_PAYLOAD,"max_state":MAX_STATE},
+            "rule_oracle":{"selection":metrics(rule_short,ys,[1]*4),"long_selection":metrics(rule_long,yl,[1]*4),"definition":"exact generator predicate; not independently validated safety logic"},
+            "candidates":rows}
+    dump(out/"search.json",report)
+
+
+def dominates(a,b):
+    # Maximize worst recall lower bound; minimize worst FPR upper bound,
+    # measured latency, payload and state. At least one strict improvement.
+    x=a["objectives"]; y=b["objectives"]
+    return all(i<=j for i,j in zip(x,y)) and any(i<j for i,j in zip(x,y))
+
+
+def finalize(out,profiles):
+    search_report=json.loads((out/"search.json").read_text())
+    candidates=search_report["candidates"]; by_id={c["id"]:c for c in candidates}
+    selected={}; report={}
+    for path in profiles:
+        profile=json.loads(path.read_text()); arch=profile["architecture"]
+        if arch in report or set(profile["candidates"])!=set(by_id):
+            raise ValueError("duplicate architecture or incomplete profile")
+        if profile["events"]<=0 or profile["sessions"]<=0:
+            raise ValueError("missing real traces")
+        ranked=[]
+        for cid,c in by_id.items():
+            p=profile["candidates"][cid]
+            if digest(out/c["file"])!=c["sha256"] or p["sha256"]!=c["sha256"]:
+                raise ValueError("candidate changed between search/profile")
+            if p["coverage"]!=1 or p["parity_steps"]<=0 or len(p["ns_per_op"])!=3 or any(v<=0 for v in p["ns_per_op"]):
+                raise ValueError("invalid measured profile")
+            cost=float(np.median(p["ns_per_op"]))
+            ms=[h for s in c["seeds"] for split in ("selection","long_selection") for h in s[split].values()]
+            recall=min(h["strict_run_recall_ci"][0] for h in ms)
+            fpr=max(h["negative_run_fpr_ci"][1] for h in ms)
+            failures=[]
+            if not c["validation_pass"]: failures.append("validation_bounds")
+            if cost>MAX_STEP_NS: failures.append("latency_budget")
+            if p["allocs_per_op"]!=[0,0,0]: failures.append("allocation_budget")
+            if c["payload_bytes"]>MAX_PAYLOAD or c["state_bytes"]>MAX_STATE: failures.append("memory_budget")
+            ranked.append({"id":cid,"median_ns":cost,"failures":failures,"objectives":[-recall,fpr,cost,c["payload_bytes"],c["state_bytes"]]})
+        eligible=[r for r in ranked if not r["failures"]]
+        frontier=[r for r in eligible if not any(dominates(o,r) for o in eligible)]
+        # Among admissible Pareto candidates, minimize measured latency,
+        # then payload/state, then favor confidence bounds. Never use test.
+        winner=min(frontier,key=lambda r:(r["median_ns"],r["objectives"][3],r["objectives"][4],r["objectives"][0],r["objectives"][1],r["id"])) if frontier else None
+        selected[arch]=winner["id"] if winner else None
+        report[arch]={"backend":profile["backend"],"events":profile["events"],"sessions":profile["sessions"],"candidates":ranked,"pareto":[r["id"] for r in frontier],"selected":selected[arch]}
+    if set(selected)!={"amd64","arm64"}:
+        raise ValueError("both native architectures required")
+    # Freeze choice before reading any held-out test arrays.
+    decision={"experimental_only":True,"production_promotion":False,"reason":"procedural labels, no independent real-world risk annotations; exact synthetic rule oracle already matches labels",
+              "selection_only":True,"selected":selected,"profiles":report}
+    dump(out/"selection.json",decision)
+    n=search_report["count_per_family"]
+    xt,yt=dataset("test",n,32,3303); xl,yl=dataset("test",n,128,4404)
+    ht,hl=map(history_features,(xt,xl))
+    tests={}
+    for cid in sorted({v for v in selected.values() if v is not None}):
+        c=by_id[cid]; m=json.loads((out/c["file"]).read_text())
+        tests[cid]={"test":metrics(score(c["kind"],m["model"],xt,ht),yt,m["thresholds"]),
+                    "long_test":metrics(score(c["kind"],m["model"],xl,hl),yl,m["thresholds"])}
+    decision["heldout"]=tests
+    decision["selection_only"]=False
+    decision["rule_test"]=metrics(proxy_oracle(xt),yt,[1]*4)
+    decision["rule_long_test"]=metrics(proxy_oracle(xl),yl,[1]*4)
+    dump(out/"architecture-report.json",decision)
+    print(json.dumps({"selected":selected,"promotion":False,"eligible":{k:v["pareto"] for k,v in report.items()}},indent=2))
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("phase",choices=("search","finalize"))
+    p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--count",type=int,default=400)
+    p.add_argument("--epochs",type=int,default=20)
+    p.add_argument("--profiles",type=Path,nargs="*")
+    a=p.parse_args()
+    if not 32<=a.count<=2000 or not 1<=a.epochs<=100:p.error("invalid experiment budget")
+    if a.phase=="search":search(a.output,a.count,a.epochs)
+    else:
+        if not a.profiles:p.error("profile files required")
+        finalize(a.output,a.profiles)
+
+if __name__=="__main__":main()
