@@ -104,13 +104,17 @@ def main():
     a=p.parse_args()
     candidate=load_json(a.candidate); thresholds=candidate["thresholds"]
     if candidate.get("experimental_only") is not True or not isinstance(thresholds,list) or len(thresholds)!=4 or any(type(t) is not int or not -128<=t<=128 for t in thresholds): p.error("invalid candidate thresholds")
-    manifest=load_json(a.manifest); families=defaultdict(list); runs=[]; ids=set()
+    manifest=load_json(a.manifest); families=defaultdict(list); runs=[]; ids=set(); seen_files=set()
     if not isinstance(manifest,list) or not manifest: p.error("empty manifest")
     for row in manifest:
         if set(row)!={"run","family","scores","labels"} or any(not isinstance(v,str) or not v for v in row.values()) or row["run"] in ids: raise ValueError("invalid/duplicate manifest run")
         ids.add(row["run"])
-        scores=indexed(a.manifest.parent/row["scores"],False,a.kind)
-        labels=indexed(a.manifest.parent/row["labels"],True,a.kind)
+        score_path=(a.manifest.parent/row["scores"]).resolve()
+        label_path=(a.manifest.parent/row["labels"]).resolve()
+        if score_path==label_path or score_path in seen_files or label_path in seen_files: raise ValueError("reused score/label file")
+        seen_files.update((score_path,label_path))
+        scores=indexed(score_path,False,a.kind)
+        labels=indexed(label_path,True,a.kind)
         if scores.keys()!=labels.keys(): raise ValueError("score/label key mismatch; cannot evaluate partial stream")
         pairs=[(scores[k],labels[k]) for k in labels]
         runs.append(pairs);families[row["family"]].append(pairs)

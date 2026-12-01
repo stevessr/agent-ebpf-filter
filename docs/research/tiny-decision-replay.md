@@ -70,3 +70,14 @@ positives for recall, and coverage/fully-scored negative runs are explicit;
 observed alert rates are not evidence that unscored negatives were safe.
 No independent labeled real traces were available in this change; these
 tools establish the evaluation interface rather than claim a new accuracy.
+
+## Performance evidence
+
+Training CI also benchmarks both v2 K24 and K26 trained weights on the same
+K26 fixture sequences (reset at boundaries), with allocation counts and three
+repetitions on native AMD64/ARM64. This is model-only latency, not LSM hook
+or whole replay latency. No timing claims before successful job logs.
+Manifest evaluation rejects duplicate run IDs and reused resolved files;
+it cannot detect duplicate content copied under different names or events
+absent from both score and label streams. A verified capture manifest and
+independently audited labels remain prerequisites for real-world metrics.

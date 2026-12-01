@@ -106,3 +106,27 @@ jobs:
         run: |
           test -s "$K26_PARITY_FILE"
           go test -run '^TestHistoryTree' -v -count=1
+      - name: Compare trained kernels on identical ordered traces
+        working-directory: backend/internal/tinydecision
+        env:
+          GO111MODULE: "off"
+          GOWORK: "off"
+          CGO_ENABLED: "0"
+          GOMAXPROCS: "1"
+          K24_PARITY_FILE: ${{ runner.temp }}/k24/v2/parity.json
+          K26_PARITY_FILE: ${{ runner.temp }}/k24/v2/tree_parity.json
+        run: |
+          set -euo pipefail
+          test -s "$K24_PARITY_FILE"
+          test -s "$K26_PARITY_FILE"
+          go test -run '^$' -bench '^BenchmarkTrainedKernels$' -benchmem -benchtime=200ms -count=3
+          if [[ "$(go env GOARCH)" == amd64 ]] && grep -m1 '^flags' /proc/cpuinfo | grep -qw sse4_1; then
+            flags="$(grep -m1 '^flags' /proc/cpuinfo)"
+            supported=true
+            for flag in cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2; do
+              if ! grep -qw "$flag" <<< "$flags"; then supported=false; fi
+            done
+            if [[ "$supported" == true ]]; then
+              GOAMD64=v2 go test -run '^$' -bench '^BenchmarkTrainedKernels$' -benchmem -benchtime=200ms -count=3
+            fi
+          fi
