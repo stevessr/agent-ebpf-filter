@@ -1,0 +1,57 @@
+name: K24 actual kernel capture
+on:
+  pull_request:
+    paths:
+      - "backend/ebpf/ifc_enforcer.c"
+      - "backend/ebpf/ifc_research_capture.h"
+      - "backend/cmd/k24-capture/**"
+      - "backend/cmd/k24-replay/**"
+      - "backend/internal/tinydecision/**"
+      - "research/k24_guest_workload.c"
+      - "research/extract_k24_capture.py"
+      - "research/replay_k24_capture.py"
+      - "research/train_k24*.py"
+      - "research/export_k26_tree.py"
+      - "research/requirements-k24.txt"
+      - "scripts/k24-kernel-capture.sh"
+      - ".github/workflows/k24-kernel-capture.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Install isolated VM and kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 linux-image-generic busybox-static cpio clang-18 llvm-18 libbpf-dev gcc
+      - name: Capture actual IFC hooks in a network-isolated Linux guest
+        run: bash scripts/k24-kernel-capture.sh "$RUNNER_TEMP/k24-live"
+      - name: Build offline replay CLI
+        working-directory: backend
+        run: GOWORK=off CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/k24-replay" ./cmd/k24-replay
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Generate frozen experimental candidates from synthetic training
+        run: |
+          python -m pip install -r research/requirements-k24.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python research/train_k24.py --output "$RUNNER_TEMP/k24-models"
+          python research/export_k26_tree.py --output "$RUNNER_TEMP/k24-models"
+      - name: Replay actual kernel traces (coverage only)
+        run: python research/replay_k24_capture.py "$RUNNER_TEMP/k24-live" "$RUNNER_TEMP/k24-replay" "$RUNNER_TEMP/k24-models"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k24-real-kernel-capture
+          path: ${{ runner.temp }}/k24-live
+          if-no-files-found: warn
+          retention-days: 14
