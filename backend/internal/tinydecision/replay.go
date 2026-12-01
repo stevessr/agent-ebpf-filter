@@ -31,6 +31,7 @@ type ReplayResult struct {
 	Status ReplayStatus `json:"status"`
 	Recurrent *Logits `json:"recurrent,omitempty"`
 	Tree *Logits `json:"tree,omitempty"`
+	Compact *Logits `json:"compact,omitempty"`
 }
 
 // ReplayStream owns the state of exactly one task lifetime. Not concurrent.
@@ -125,7 +126,8 @@ func (r *ReplayStream) Observe(s Snapshot) ReplayResult {
 			out.Status = ReplayModelUnavailable
 			return out
 		}
-		r.history, out.Tree = h, &y
+		r.history=h
+		if _,ok:=r.tree.(*CompactKernel);ok{out.Compact=&y}else{out.Tree=&y}
 	}
 	out.Status = ReplayScored
 	return out

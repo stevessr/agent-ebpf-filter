@@ -40,13 +40,13 @@ def indexed(path, is_label, kind):
                 value=obj["labels"]
                 if not isinstance(value,list) or len(value)!=4 or any(type(v) is not int or v not in (0,1) for v in value): raise ValueError("invalid labels")
             else:
-                if not set(obj)<={"epoch","sequence","status","tree","recurrent"}: raise ValueError("unexpected score field")
+                if not set(obj)<={"epoch","sequence","status","tree","recurrent","compact"}: raise ValueError("unexpected score field")
                 status=obj["status"]
                 if status=="scored":
                     value=obj[kind]
                     if not isinstance(value,list) or len(value)!=4 or any(type(v) is not int or not -128<=v<=127 for v in value): raise ValueError("invalid scores")
                 elif status in {"invalid_snapshot","missing_start","sequence_discontinuity","stale_epoch","incomplete_history","model_unavailable"}:
-                    if "tree" in obj or "recurrent" in obj: raise ValueError("abstention with logits")
+                    if "tree" in obj or "recurrent" in obj or "compact" in obj: raise ValueError("abstention with logits")
                     value=None
                 else: raise ValueError("unknown status")
             result[key]=value
@@ -100,7 +100,7 @@ def evaluate(runs, thresholds):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest",type=Path,required=True);p.add_argument("--candidate",type=Path,required=True)
-    p.add_argument("--kind",choices=["tree","recurrent"],required=True)
+    p.add_argument("--kind",choices=["tree","recurrent","compact"],required=True)
     a=p.parse_args()
     candidate=load_json(a.candidate); thresholds=candidate["thresholds"]
     if candidate.get("experimental_only") is not True or not isinstance(thresholds,list) or len(thresholds)!=4 or any(type(t) is not int or not -128<=t<=128 for t in thresholds): p.error("invalid candidate thresholds")

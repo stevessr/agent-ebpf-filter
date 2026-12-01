@@ -12,6 +12,8 @@ on:
       - "research/replay_k24_capture.py"
       - "research/train_k24*.py"
       - "research/search_k24_architecture.py"
+      - "research/compact_k26.py"
+      - "research/test_compact_k26.py"
       - "research/test_search_k24_architecture.py"
       - "research/export_k26_tree.py"
       - "research/requirements-k24.txt"
@@ -75,6 +77,7 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
         run: |
           python -m unittest discover -s research -p test_search_k24_architecture.py
+          python -m unittest discover -s research -p test_compact_k26.py
           python research/search_k24_architecture.py search --output "$RUNNER_TEMP/k24-search"
       - uses: actions/upload-artifact@v4
         with:

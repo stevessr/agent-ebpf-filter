@@ -14,6 +14,7 @@ from train_k24 import Net, integer, proxy_oracle
 import train_k24_v2 as data_source
 from train_k24_v2 import dataset, history_features, metrics, calibrate
 from export_k26_tree import export, predict
+import compact_k26
 
 SEEDS = (42, 43, 44)
 RESEARCH_MIN_RECALL_LCB = .90
@@ -78,6 +79,8 @@ def score(kind, model, x, hx=None):
         return integer(model, x)[1]
     if hx is None:
         hx = history_features(x)
+    if kind=="compact":
+        return compact_k26.integer(model,hx)
     flat = hx.reshape(-1,26)
     return np.stack([vector_tree(nodes,flat).reshape(x.shape[:2]) for nodes in model["heads"]],2)
 
@@ -164,6 +167,17 @@ def search(out,count,epochs):
     for name,recurrent,weight in (("K24-static16",False,.5),("K24-R16-event",True,0.),("K24-R16-group",True,.5)):
         models=[(seed,train_net(x,y,recurrent,weight,seed,epochs)) for seed in SEEDS]
         record(name,"recurrent",models,802,16,0)
+    # Ablations train on the same dataset with one history feature
+    # constant. A tree cannot split on a constant feature; verify export.
+    for name,masked in (("K26-tree-age-only",25),("K26-tree-count-only",24)):
+        a=hx.copy();a[:,:,masked]=0
+        model=train_tree(a,y,26,4)
+        assert all(n["feature"]!=masked for h in model["heads"] for n in h)
+        record(name,"tree",[(42,model)],5*sum(map(len,model["heads"])),8,16)
+    for width in (0,4,8,16):
+        models=[(seed,compact_k26.train(hx,y,width,seed,epochs)) for seed in SEEDS]
+        name="K26-affine" if width==0 else f"K26-MLP{width}"
+        record(name,"compact",models,compact_k26.payload(width),8,0)
     rule_short,rule_long=proxy_oracle(xs),proxy_oracle(xl)
     np.testing.assert_array_equal(rule_short,ys)
     np.testing.assert_array_equal(rule_long,yl)
@@ -226,9 +240,9 @@ def finalize(out,profiles):
     n=search_report["count_per_family"]
     # New template IDs and seeds, never use the v2 reported test arrays.
     # The generator and some hook-frequency distributions still overlap.
-    data_source.FAMILIES["architecture_test"]=(13,14,15,16)
-    xt,yt=dataset("architecture_test",n,32,9933)
-    xl,yl=dataset("architecture_test",n,128,9944)
+    data_source.FAMILIES["architecture_test"]=(17,18,19,20)
+    xt,yt=dataset("architecture_test",n,32,19933)
+    xl,yl=dataset("architecture_test",n,128,19944)
     ht,hl=map(history_features,(xt,xl))
     tests={}
     for cid in sorted({v for v in selected.values() if v is not None}):
