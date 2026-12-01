@@ -78,7 +78,7 @@ func decodeStrict(data []byte, dest any) error {
 	return nil
 }
 
-func load(path, kind string) (*tinydecision.Kernel, tinydecision.HistoryScorer, error) {
+func load(path, kind string) (tinydecision.RecurrentScorer, tinydecision.HistoryScorer, error) {
 	f, err := os.Open(path)
 	if err != nil { return nil, nil, err }
 	defer f.Close()
@@ -126,6 +126,24 @@ func load(path, kind string) (*tinydecision.Kernel, tinydecision.HistoryScorer, 
 		k,err:=tinydecision.NewCompact(tinydecision.CompactModel{Width:*w.Width,W:w.W,B:w.B,V:w.V,C:w.C,Shift:*w.Shift,OutShift:*w.OutShift})
 		if err!=nil{return nil,nil,err}
 		return nil,k,nil
+	case "matrix":
+		var w struct {
+			Width *int `json:"width"`
+			W [][]int8
+			B []int32
+			Alpha []int16
+			V [][]int8
+			C []int32
+			Shift *uint8 `json:"shift"`
+			OutShift *uint8 `json:"out_shift"`
+		}
+		if err:=decodeStrict(env.Model,&w);err!=nil{return nil,nil,err}
+		if w.Width==nil||w.Shift==nil||w.OutShift==nil{return nil,nil,errors.New("missing matrix field")}
+		a:=make([]uint8,len(w.Alpha))
+		for i,v:=range w.Alpha{if v<0||v>128{return nil,nil,errors.New("invalid matrix gate")};a[i]=uint8(v)}
+		k,err:=tinydecision.NewMatrix(tinydecision.MatrixModel{Width:*w.Width,W:w.W,B:w.B,Alpha:a,V:w.V,C:w.C,Shift:*w.Shift,OutShift:*w.OutShift})
+		if err!=nil{return nil,nil,err}
+		return k,nil,nil
 	case "recurrent":
 		var w recurrentWire
 		if err := decodeStrict(env.Model, &w); err != nil { return nil,nil,err }
@@ -138,7 +156,7 @@ func load(path, kind string) (*tinydecision.Kernel, tinydecision.HistoryScorer, 
 		k,err:=tinydecision.New(m)
 		return k,nil,err
 	default:
-		return nil,nil,errors.New("kind must be recurrent, tree or compact")
+		return nil,nil,errors.New("kind must be recurrent, matrix, tree or compact")
 	}
 }
 
@@ -159,10 +177,10 @@ func run(r io.Reader,w io.Writer,stream *tinydecision.ReplayStream) error {
 }
 
 func main() {
-	kind:=flag.String("kind","","recurrent, tree or compact")
+	kind:=flag.String("kind","","recurrent, matrix, tree or compact")
 	model:=flag.String("model","","experimental candidate JSON")
 	flag.Parse()
-	if *model=="" || flag.NArg()!=0 {fmt.Fprintln(os.Stderr,"usage: k24-replay -kind recurrent|tree|compact -model candidate.json < snapshots.jsonl");os.Exit(2)}
+	if *model=="" || flag.NArg()!=0 {fmt.Fprintln(os.Stderr,"usage: k24-replay -kind recurrent|matrix|tree|compact -model candidate.json < snapshots.jsonl");os.Exit(2)}
 	rnn,tree,err:=load(*model,*kind)
 	if err==nil {err=run(os.Stdin,os.Stdout,tinydecision.NewHistoryReplayStream(rnn,tree))}
 	if err!=nil {fmt.Fprintln(os.Stderr,err);os.Exit(1)}

@@ -39,7 +39,7 @@ type ReplayResult struct {
 // An epoch is recoverable only at an externally verified fresh zero-state
 // boundary (not just a later sequence number or a new lease).
 type ReplayStream struct {
-	rnn *Kernel
+	rnn RecurrentScorer
 	tree HistoryScorer
 	epoch, sequence, lastNS uint64
 	lease uint32
@@ -49,13 +49,15 @@ type ReplayStream struct {
 }
 
 func NewReplayStream(rnn *Kernel, tree *HistoryTree) *ReplayStream {
-	if tree==nil{return &ReplayStream{rnn:rnn}}
-	return NewHistoryReplayStream(rnn,tree)
+	var rec RecurrentScorer
+	if rnn!=nil{rec=rnn}
+	if tree==nil{return &ReplayStream{rnn:rec}}
+	return NewHistoryReplayStream(rec,tree)
 }
 
 // NewHistoryReplayStream supports compact history models as well as trees.
 // The HistoryScorer must be a validated non-nil model, or a nil interface.
-func NewHistoryReplayStream(rnn *Kernel,tree HistoryScorer)*ReplayStream{
+func NewHistoryReplayStream(rnn RecurrentScorer,tree HistoryScorer)*ReplayStream{
 	return &ReplayStream{rnn:rnn,tree:tree}
 }
 

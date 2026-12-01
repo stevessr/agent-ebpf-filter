@@ -3,7 +3,7 @@ package tinydecision
 import "errors"
 
 // CompactModel uses a genuinely smaller affine or clipped-ReLU network.
-// Width=0 is a single 26->4 affine layer. Width=4/8/16 is 26->width->4.
+// Width=0 is a single 26->4 affine layer. Even widths 2..32 are 26->width->4.
 // Each row is exactly its active dimension; no padded recurrent weights.
 type CompactModel struct {
 	Width int `json:"width"`
@@ -20,7 +20,7 @@ type CompactKernel struct {
 }
 
 func NewCompact(m CompactModel)(*CompactKernel,error){
-	if m.Width!=0 && m.Width!=4 && m.Width!=8 && m.Width!=16{return nil,errors.New("invalid compact width")}
+	if m.Width<0 || m.Width>32 || (m.Width!=0 && m.Width%2!=0){return nil,errors.New("invalid compact width")}
 	if m.Shift>15 || m.OutShift>15{return nil,errors.New("invalid shift")}
 	if len(m.W)!=m.Width || len(m.B)!=m.Width || len(m.V)!=4 || len(m.C)!=4{return nil,errors.New("invalid compact dimensions")}
 	input:=m.Width
@@ -51,7 +51,7 @@ func(k *CompactKernel)Step(x Features,h HistoryState)(HistoryState,Logits,error)
 	if f[24]>16{f[24]=16}
 	f[24]*=7;f[25]*=25
 	input:=f[:]
-	var hidden [16]uint8
+	var hidden [32]uint8
 	if k.m.Width!=0{
 		for i:=0;i<k.m.Width;i++{
 			a:=k.m.B[i]+dot(input,k.m.W[i])
