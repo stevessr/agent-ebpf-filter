@@ -242,6 +242,13 @@ static __always_inline bool is_loopback_ip6_words(const __be32 w[4])
 	return false;
 }
 
+#ifdef IFC_RESEARCH_CAPTURE
+#include "ifc_research_capture.h"
+#else
+#define RESEARCH_CAPTURE(lbl, hook, rd, wr) do {} while (0)
+#define RESEARCH_NET(lbl, hook, classification) do {} while (0)
+#endif
+
 static __always_inline int check_egress_policy(struct ifc_task_label *lbl)
 {
 	if (!lbl || !(lbl->flags & IFC_FLAG_ENFORCE)) {
@@ -275,6 +282,7 @@ int BPF_PROG(ifc_enforce_task_alloc, struct task_struct *task, unsigned long clo
 	if (!parent) {
 		return 0;
 	}
+	RESEARCH_CAPTURE(parent, 0, false, false);
 	struct ifc_stats *stats = get_ifc_stats();
 	if ((parent->flags & IFC_FLAG_ENFORCE) && parent->spawn_budget == 0) {
 		if (stats) {
@@ -323,6 +331,7 @@ int BPF_PROG(ifc_enforce_file_open, struct file *file, int ret)
 	__u32 fflags = BPF_CORE_READ(file, f_flags);
 	bool is_write = (fflags & (O_WRONLY | O_RDWR | O_TRUNC | O_APPEND)) != 0;
 	bool is_read = (fflags & O_WRONLY) == 0;
+	RESEARCH_CAPTURE(lbl, 1, is_read, is_write);
 	return propagate_file_ifc(lbl, inode, is_read, is_write);
 }
 
@@ -345,6 +354,7 @@ int BPF_PROG(ifc_enforce_file_permission, struct file *file, int mask, int ret)
 	if (!is_read && !is_write) {
 		return 0;
 	}
+	RESEARCH_CAPTURE(lbl, 2, is_read, is_write);
 	return propagate_file_ifc(lbl, inode, is_read, is_write);
 }
 
@@ -368,6 +378,7 @@ int BPF_PROG(ifc_enforce_bprm_check, struct linux_binprm *bprm, int ret)
 	}
 	__u32 in_conf = 0;
 	__u32 in_integ = 0;
+	RESEARCH_CAPTURE(lbl, 3, false, false);
 	read_combined_inode_taint(inode, &in_conf, &in_integ);
 
 	struct ifc_stats *stats = get_ifc_stats();
@@ -399,6 +410,7 @@ int BPF_PROG(ifc_enforce_inode_unlink, struct inode *dir, struct dentry *dentry,
 	if (!lbl) {
 		return 0;
 	}
+	RESEARCH_CAPTURE(lbl, 4, false, false);
 	if ((lbl->flags & IFC_FLAG_ENFORCE) &&
 	    (lbl->integ_taint & INTEG_UNTRUSTED) &&
 	    !(lbl->cap_mask & CAP_FILE_UNLINK)) {
@@ -422,6 +434,7 @@ int BPF_PROG(ifc_enforce_inode_rename, struct inode *old_dir, struct dentry *old
 	if (!lbl) {
 		return 0;
 	}
+	RESEARCH_CAPTURE(lbl, 5, false, false);
 	struct ifc_stats *stats = get_ifc_stats();
 	if ((lbl->flags & IFC_FLAG_ENFORCE) &&
 	    (lbl->integ_taint & INTEG_UNTRUSTED) &&
@@ -469,6 +482,7 @@ int BPF_PROG(ifc_enforce_socket_connect, struct socket *sock, struct sockaddr *a
 	if (!lbl) {
 		return 0;
 	}
+	RESEARCH_NET(lbl, 6, research_address(address, addrlen));
 	__u16 fam = 0;
 	if (bpf_probe_read_kernel(&fam, sizeof(fam), address) != 0) {
 		return 0;
@@ -505,6 +519,7 @@ int BPF_PROG(ifc_enforce_socket_sendmsg, struct socket *sock, struct msghdr *msg
 	if (!lbl) {
 		return 0;
 	}
+	RESEARCH_NET(lbl, 7, research_peer(sock, msg));
 	struct sock *sk = sock->sk;
 	if (!sk) {
 		return 0;
