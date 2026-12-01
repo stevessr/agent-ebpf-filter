@@ -98,7 +98,7 @@ func TestArchitectureProfile(t *testing.T) {
 			if steps==0 {t.Fatal("empty parity")}
 			scored:=0
 			for _,run:=range snapshots{
-				stream:=tinydecision.NewReplayStream(rnn,tree)
+				stream:=tinydecision.NewHistoryReplayStream(rnn,tree)
 				for _,s:=range run {if stream.Observe(s).Status==tinydecision.ReplayScored{scored++}}
 			}
 			if scored!=total {t.Fatalf("capture replay coverage %d/%d",scored,total)}

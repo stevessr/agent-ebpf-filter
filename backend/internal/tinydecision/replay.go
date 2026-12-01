@@ -39,7 +39,7 @@ type ReplayResult struct {
 // boundary (not just a later sequence number or a new lease).
 type ReplayStream struct {
 	rnn *Kernel
-	tree *HistoryTree
+	tree HistoryScorer
 	epoch, sequence, lastNS uint64
 	lease uint32
 	valid bool
@@ -48,7 +48,14 @@ type ReplayStream struct {
 }
 
 func NewReplayStream(rnn *Kernel, tree *HistoryTree) *ReplayStream {
-	return &ReplayStream{rnn: rnn, tree: tree}
+	if tree==nil{return &ReplayStream{rnn:rnn}}
+	return NewHistoryReplayStream(rnn,tree)
+}
+
+// NewHistoryReplayStream supports compact history models as well as trees.
+// The HistoryScorer must be a validated non-nil model, or a nil interface.
+func NewHistoryReplayStream(rnn *Kernel,tree HistoryScorer)*ReplayStream{
+	return &ReplayStream{rnn:rnn,tree:tree}
 }
 
 func (r *ReplayStream) invalidate() {

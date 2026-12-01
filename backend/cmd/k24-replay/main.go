@@ -78,7 +78,7 @@ func decodeStrict(data []byte, dest any) error {
 	return nil
 }
 
-func load(path, kind string) (*tinydecision.Kernel, *tinydecision.HistoryTree, error) {
+func load(path, kind string) (*tinydecision.Kernel, tinydecision.HistoryScorer, error) {
 	f, err := os.Open(path)
 	if err != nil { return nil, nil, err }
 	defer f.Close()
@@ -110,6 +110,22 @@ func load(path, kind string) (*tinydecision.Kernel, *tinydecision.HistoryTree, e
 		}
 		k, err := tinydecision.NewHistoryTree(m)
 		return nil,k,err
+	case "compact":
+		// Pointers distinguish missing scalar fields from legitimate zero.
+		var w struct {
+			Width *int `json:"width"`
+			W [][]int8 `json:"W"`
+			B []int32 `json:"B"`
+			V [][]int8 `json:"V"`
+			C []int32 `json:"C"`
+			Shift *uint8 `json:"shift"`
+			OutShift *uint8 `json:"out_shift"`
+		}
+		if err:=decodeStrict(env.Model,&w);err!=nil{return nil,nil,err}
+		if w.Width==nil||w.Shift==nil||w.OutShift==nil||w.W==nil||w.B==nil||w.V==nil||w.C==nil{return nil,nil,errors.New("missing compact field")}
+		k,err:=tinydecision.NewCompact(tinydecision.CompactModel{Width:*w.Width,W:w.W,B:w.B,V:w.V,C:w.C,Shift:*w.Shift,OutShift:*w.OutShift})
+		if err!=nil{return nil,nil,err}
+		return nil,k,nil
 	case "recurrent":
 		var w recurrentWire
 		if err := decodeStrict(env.Model, &w); err != nil { return nil,nil,err }
@@ -122,7 +138,7 @@ func load(path, kind string) (*tinydecision.Kernel, *tinydecision.HistoryTree, e
 		k,err:=tinydecision.New(m)
 		return k,nil,err
 	default:
-		return nil,nil,errors.New("kind must be recurrent or tree")
+		return nil,nil,errors.New("kind must be recurrent, tree or compact")
 	}
 }
 
@@ -143,11 +159,11 @@ func run(r io.Reader,w io.Writer,stream *tinydecision.ReplayStream) error {
 }
 
 func main() {
-	kind:=flag.String("kind","","recurrent or tree")
+	kind:=flag.String("kind","","recurrent, tree or compact")
 	model:=flag.String("model","","experimental candidate JSON")
 	flag.Parse()
-	if *model=="" || flag.NArg()!=0 {fmt.Fprintln(os.Stderr,"usage: k24-replay -kind recurrent|tree -model candidate.json < snapshots.jsonl");os.Exit(2)}
+	if *model=="" || flag.NArg()!=0 {fmt.Fprintln(os.Stderr,"usage: k24-replay -kind recurrent|tree|compact -model candidate.json < snapshots.jsonl");os.Exit(2)}
 	rnn,tree,err:=load(*model,*kind)
-	if err==nil {err=run(os.Stdin,os.Stdout,tinydecision.NewReplayStream(rnn,tree))}
+	if err==nil {err=run(os.Stdin,os.Stdout,tinydecision.NewHistoryReplayStream(rnn,tree))}
 	if err!=nil {fmt.Fprintln(os.Stderr,err);os.Exit(1)}
 }

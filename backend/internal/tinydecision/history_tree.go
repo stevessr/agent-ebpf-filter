@@ -73,22 +73,44 @@ func (k *HistoryTree) Step(x Features, h HistoryState) (HistoryState, Logits, er
 	if k == nil || !k.ready {
 		return h, y, errors.New("missing tree model")
 	}
+	h,f,err:=historyFeatures(x,h)
+	if err!=nil{return h,y,err}
+	for j := range y {
+		i := uint8(0)
+		for depth := 0; depth <= 4; depth++ {
+			n := k.heads[j][i]
+			if n.Feature == -1 {
+				y[j] = n.Score
+				break
+			}
+			if f[n.Feature] <= n.Threshold {
+				i = n.Left
+			} else {
+				i = n.Right
+			}
+		}
+	}
+	return h, y, nil
+}
+
+// historyFeatures is shared by tree and compact feed-forward models.
+func historyFeatures(x Features,h HistoryState)(HistoryState,[26]uint8,error){
+	var f [26]uint8
 	hook := -1
 	for i, v := range x {
 		if v > 127 {
-			return h, y, errors.New("invalid feature")
+			return h, f, errors.New("invalid feature")
 		}
 		if i < 8 && v != 0 {
 			if v != 127 || hook >= 0 {
-				return h, y, errors.New("invalid hook encoding")
+				return h, f, errors.New("invalid hook encoding")
 			}
 			hook = i
 		}
 	}
 	if hook < 0 || (x[20] != 0 && x[20] != 127) || (x[20] != 0 && hook != 1 && hook != 2) {
-		return h, y, errors.New("invalid hook or read intent")
+		return h, f, errors.New("invalid hook or read intent")
 	}
-	var f [26]uint8
 	copy(f[:], x[:])
 	f[24] = h.age
 	if h.age == 0 {
@@ -109,20 +131,10 @@ func (k *HistoryTree) Step(x Features, h HistoryState) (HistoryState, Logits, er
 	} else if h.age > 0 && h.age < 127 {
 		h.age++
 	}
-	for j := range y {
-		i := uint8(0)
-		for depth := 0; depth <= 4; depth++ {
-			n := k.heads[j][i]
-			if n.Feature == -1 {
-				y[j] = n.Score
-				break
-			}
-			if f[n.Feature] <= n.Threshold {
-				i = n.Left
-			} else {
-				i = n.Right
-			}
-		}
-	}
-	return h, y, nil
+	return h,f,nil
+}
+
+// HistoryScorer is an offline advisory model with bounded causal state.
+type HistoryScorer interface {
+	Step(Features,HistoryState)(HistoryState,Logits,error)
 }
