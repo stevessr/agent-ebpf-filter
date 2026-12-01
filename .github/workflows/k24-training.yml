@@ -1,0 +1,132 @@
+name: K24 candidate training
+on:
+  pull_request:
+    paths:
+      - "research/train_k24.py"
+      - "research/train_k24_v2.py"
+      - "research/export_k26_tree.py"
+      - "research/requirements-k24.txt"
+      - "backend/internal/tinydecision/**"
+      - ".github/workflows/k24-training.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install isolated training dependencies
+        run: |
+          python -m pip install -r research/requirements-k24.txt
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train and evaluate integer candidate
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: python research/train_k24.py --output "${{ runner.temp }}/k24"
+      - name: Train multi-seed session-aware stress experiment
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: python research/train_k24_v2.py --output "${{ runner.temp }}/k24/v2"
+      - name: Export and verify bounded K26 history tree
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: python research/export_k26_tree.py --output "${{ runner.temp }}/k24/v2"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k24-experimental-only
+          path: ${{ runner.temp }}/k24
+          if-no-files-found: error
+          retention-days: 14
+  parity:
+    needs: train
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: k24-experimental-only
+          path: ${{ runner.temp }}/k24
+      - name: Verify trained model in native Go and scalar paths
+        working-directory: backend/internal/tinydecision
+        env:
+          GO111MODULE: "off"
+          GOWORK: "off"
+          CGO_ENABLED: "0"
+          K24_PARITY_FILE: ${{ runner.temp }}/k24/parity.json
+        run: |
+          set -euo pipefail
+          for fixture in "$K24_PARITY_FILE" "$(dirname "$K24_PARITY_FILE")/v2/parity.json"; do
+          export K24_PARITY_FILE="$fixture"
+          test -s "$K24_PARITY_FILE"
+          go test -tags purego -run '^TestTrainedParity$' -v -count=1
+          if [[ "$(go env GOARCH)" == amd64 ]]; then
+            flags="$(grep -m1 '^flags' /proc/cpuinfo)"
+            for level in v1 v2 v3 v4; do
+              required=""
+              case "$level" in
+                v2) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2" ;;
+                v3) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave" ;;
+                v4) required="cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2 avx avx2 bmi1 bmi2 f16c fma abm movbe xsave avx512f avx512bw avx512cd avx512dq avx512vl" ;;
+              esac
+              supported=true
+              for flag in $required; do
+                if ! grep -qw "$flag" <<< "$flags"; then supported=false; fi
+              done
+              if [[ "$supported" == true ]]; then
+                GOAMD64="$level" go test -run '^TestTrainedParity$' -v -count=1
+              else
+                echo "Skipping execution on unsupported CPU: $level"
+              fi
+            done
+          else
+            GOARM64=v8.0 go test -run '^TestTrainedParity$' -v -count=1
+          fi
+          done
+      - name: Verify trained history tree on native CPU
+        working-directory: backend/internal/tinydecision
+        env:
+          GO111MODULE: "off"
+          GOWORK: "off"
+          CGO_ENABLED: "0"
+          K26_PARITY_FILE: ${{ runner.temp }}/k24/v2/tree_parity.json
+        run: |
+          test -s "$K26_PARITY_FILE"
+          go test -run '^TestHistoryTree' -v -count=1
+      - name: Compare trained kernels on identical ordered traces
+        working-directory: backend/internal/tinydecision
+        env:
+          GO111MODULE: "off"
+          GOWORK: "off"
+          CGO_ENABLED: "0"
+          GOMAXPROCS: "1"
+          K24_PARITY_FILE: ${{ runner.temp }}/k24/v2/parity.json
+          K26_PARITY_FILE: ${{ runner.temp }}/k24/v2/tree_parity.json
+        run: |
+          set -euo pipefail
+          test -s "$K24_PARITY_FILE"
+          test -s "$K26_PARITY_FILE"
+          go test -run '^$' -bench '^BenchmarkTrainedKernels$' -benchmem -benchtime=200ms -count=3
+          if [[ "$(go env GOARCH)" == amd64 ]] && grep -m1 '^flags' /proc/cpuinfo | grep -qw sse4_1; then
+            flags="$(grep -m1 '^flags' /proc/cpuinfo)"
+            supported=true
+            for flag in cx16 lahf_lm popcnt pni ssse3 sse4_1 sse4_2; do
+              if ! grep -qw "$flag" <<< "$flags"; then supported=false; fi
+            done
+            if [[ "$supported" == true ]]; then
+              GOAMD64=v2 go test -run '^$' -bench '^BenchmarkTrainedKernels$' -benchmem -benchtime=200ms -count=3
+            fi
+          fi
