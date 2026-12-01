@@ -49,3 +49,24 @@ oracle rules. Group split by workload family/host/time; measure coverage,
 strict run recall and false alarms separately from abstentions. Do not log
 payload or introduce additional permissions. Real kernel verifier and
 collection overhead must be measured before enabling any hook instrumentation.
+
+## Offline evaluation
+
+Build the standard-library-only CLI from backend:
+    
+    go run ./cmd/k24-replay -kind tree -model /tmp/k24-v2/tree_candidate.json < snapshots.jsonl > scores.jsonl
+
+Use one file per verified task lifetime; discard partial output if CLI exits
+nonzero. No labels in snapshots. Candidate thresholds are checked but raw
+scores are emitted; no decision is made. A separate evaluator joins independent
+annotations by (epoch, sequence) for each run. Manifest is a JSON array of
+objects with run, family, scores, labels strings. Labels are JSONL records with
+epoch, sequence, labels (four binary labels). Paths relative to manifest.
+    
+    python research/eval_k24_replay.py --manifest manifest.json --candidate /tmp/k24-v2/tree_candidate.json --kind tree
+
+Unmatched or duplicate records abort evaluation. Abstentions count as missed
+positives for recall, and coverage/fully-scored negative runs are explicit;
+observed alert rates are not evidence that unscored negatives were safe.
+No independent labeled real traces were available in this change; these
+tools establish the evaluation interface rather than claim a new accuracy.
