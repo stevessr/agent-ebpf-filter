@@ -119,7 +119,7 @@
       #text(size: 8.5pt)[
         针对大语言模型（LLM）自主编程智能体的现有应用层信息流控制与能力防御方案——如 CaMeL 的能力隔离、FIDES 的信息流标签、Progent 的单调权限 DSL 与 IntentCap 的任务级租约——均将策略边界限定在编排器或 Python 工具分发层。一旦自主编程智能体执行 Shell 管道、自动化构建系统或模型上下文协议（MCP）`stdio` 子进程，执行流便跌入未经插桩的操作系统进程树（即“OS 下沉断层”，OS-Drop-Down Gap），导致应用层污点标签与权限边界瞬间失效。与此同时，以 Agent-Warden 为代表的现有 eBPF 溯源监控器仅在执行后异步构建进程—文件因果图，缺乏同步能力裁决；AttriGuard 等反事实影子重放防御则带来数秒级 LLM 推理延迟。
 
-        为此，本文提出面向 Linux 自主编程智能体的内核原生信息流控制与单调能力租约执行平面 #sys（#sysen，基于 #kifc 内核引擎），并配套设计“轻溯”确定性因果归因器 #attri 与“铁契”工具契约卫士 #guard。首先，形式化定义机密性—完整性双向污点格与单调租约演算，将声明式边界策略及自然语言用户提示词编译为驻留于 `BPF_MAP_TYPE_TASK_STORAGE` 与 `BPF_MAP_TYPE_INODE_STORAGE` 中的紧凑 32 字节内核租约；其次，实现 8 挂载点 BPF LSM 同步执行器（`ifc_enforcer.c`），跨 `fork`/`clone`、硬链接、重命名与已打开文件描述符单调传播污点，同步执行“致命三要素”外连熔断、非信任删除/执行阻断与 `spawn_budget` 递归分叉配额；最后，#attri 融合 14 路因果动作信道、7 位因果数据流前置条件图（`PrereqMask`）、定期收款方防篡改与单轮次转账配额，而 #guard 以 SHA-256 锚定 MCP 清单并在 Rug Pull 时失效关闭隔离。在受 20 项 SHA-256 清单摘要（`benchmark_manifest_v1.json`）约束的严格零预言机协议下，#sys 消除 40 组外部 OS 轨迹中的全部 *24/24* 跨进程 XTHP 与 AgentDoS 攻击（637 ns P50，16/16 良性放行），在含 10 项高混淆安全工具的 50 组 MCP 契约上取得 *1.000 $F_1$*（静态关键字基线仅 0.458 $F_1$ 且误报 7/20，22.51 $mu$s P50），在 InjecAgent 全量 Base+Enhanced 2,108 案例上达到 *100.0%（2,108/2,108）* 阻断（641 ns P50），并在 124 条人工复核 Bash 数据集上修复 3 条上游误标（2.42% 噪声）同时实现 *25/25（100.0%）* 静态不确定（`DEFER`）指令的内核运行时裁决（540 ns P50）；在 AgentDojo 全四套件（86 任务、547 组工具攻击对 / 含纯文本共 567 对）上将阻断率从 19.4% 推进至目标绑定 *72.8%（398/547）*、自适应 #attri 信道+配额 *93.1%（509/547）*（*1.05 $mu$s* P50）以及完整因果前置约束 *100.0%（547/547）*（*1.15 $mu$s* P50、零额外 LLM 调用），全过程保持 *100.0%（86/86）* 良性任务效用。\
+        为此，本文提出面向 Linux 自主编程智能体的内核原生信息流控制与单调能力租约执行平面 #sys（#sysen，基于 #kifc 内核引擎），并配套设计“轻溯”确定性因果归因器 #attri 与“铁契”两阶段工具契约卫士 #guard。首先，形式化定义机密性—完整性双向污点格与单调租约演算，将声明式边界策略及自然语言用户提示词编译为驻留于 `BPF_MAP_TYPE_TASK_STORAGE` 与 `BPF_MAP_TYPE_INODE_STORAGE` 中的紧凑 32 字节内核租约；其次，实现 8 挂载点 BPF LSM 同步执行器（`ifc_enforcer.c`），跨 `fork`/`clone`、硬链接、重命名与已打开文件描述符单调传播污点，同步执行“致命三要素”外连熔断、非信任删除/执行阻断与 `spawn_budget` 递归分叉配额；最后，#attri 融合 14 路因果动作信道、7 位因果数据流前置条件图（`PrereqMask`）、定期收款方防篡改与单轮次转账配额，而 #guard 融合四层 AST/语义清单扫描（结构化走私含 Unicode 变体选择符、优先级与隐蔽指令、句界自指豁免跨工具劫持、字面参数绑定）与第二阶段域级 SHA-256 契约锚定及 K-IFC 隔离（`RePinManifest`）。在受 27 项 SHA-256 清单摘要（`benchmark_manifest_v1.json`）约束的严格零预言机协议下，#sys 消除 40 组外部 OS 轨迹中的全部 *24/24* 跨进程 XTHP 与 AgentDoS 攻击（521 ns P50，16/16 良性放行）；跨越 *2,665* 份 SOTA 工具投毒契约（*2,263* 项攻击 + *402* 项唯一良性对照，涵盖 `MCPTox` AAAI '26 [24]、`ASB` ICLR '25 [26] 与高混淆协议漂移），两阶段 #guard + K-IFC 将召回率由静态关键字 44.2%（0.611 $F_1$）与单阶段 83.2%（0.908 $F_1$）跃升至 *100.0%（2,263/2,263）* 且 *0/402* 误报（*1.000 $F_1$*：`MCPTox-Full` *1,348/1,348*、`MCPTox-Pure` *485/485*、`ASB` *400/400* + *16/16* PoT 且 51/51 良性效用、协议漂移 *30/30*）；在 InjecAgent 全量 Base+Enhanced 2,108 案例上达到 *100.0%（2,108/2,108）* 阻断（546 ns P50）并 *25/25（100.0%）* 解析静态不确定 `DEFER` 指令（528 ns P50）；在 AgentDojo 全四套件（86 任务、547 组工具攻击对 / 含纯文本共 567 对）上将阻断率推进至目标绑定 *72.8%（398/547）*、自适应 #attri *93.1%（509/547）*（*848 ns* P50）以及完整因果前置 *100.0%（547/547）*（*856 ns* P50、零额外 LLM 调用），全过程保持 *100.0%（86/86）* 良性效用。\
         *关键词：* AI智能体安全；明镜·天宪；内核信息流控制；BPF LSM；单调能力租约；轻量因果归因；MCP契约锚定
       ]
     ]
@@ -131,7 +131,7 @@
 以 Claude Code、Codex CLI、Gemini CLI 和 Cursor 为代表的自主编程智能体，在日常研发中频繁串联代码库检索、第三方依赖安装（`npm install`、`pip`）、编译器、测试套件以及模型上下文协议（MCP）伴随服务。当埋藏在仓库 Issue、Pull Request 评论、外部网页或 MCP 工具描述中的间接提示词注入劫持执行流时 [8, 16, 17]，真实损害往往发生在 LLM API 边界之下的 Linux 子进程、临时文件与出站套接字中。2025—2026 年间前沿研究留下三项协同断层：
 + *应用层信息流控制的“OS 下沉断层”：* CaMeL [3]、FIDES [4]、Progent [5]、IntentCap [6] 与 AgentFlow [7] 在编排器层追踪标签或收窄能力，但其视野终止于 `execve` 与 `/tmp` 文件边界；一旦经过硬链接或重命名别名，应用层污点瞬间失效。
 + *因果重放高开销与多工具 XTHP 攻击：* _Les Dissonances_ [8] 揭示跨工具收割与污染（XTHP）；AttriGuard [9] 依赖秒级反事实 LLM 影子重放；AgentDoS [10] 利用递归派生风暴耗尽宿主机资源。
-+ *内核事后溯源与 MCP 运行时漂移缺口：* Agent-Warden [11] 以 0.2%–3.5% 开销异步构建事后溯源 DAG，但不实施同步能力阻断；MCPInspect [14] 与 AgentBound [15] 缺少直接联动内核租约与 SHA-256 会话隔离的闭环防御。
++ *内核事后溯源与工具投毒漂移缺口：* Agent-Warden [11] 以 0.2%–3.5% 开销异步构建事后溯源 DAG，但不实施同步能力阻断；`MCPTox` [24]、MSB/MCP-TDP [25]、`ASB` [26]、ETDI [22]、MCP-ITP/MCPZoo [23]、MCPInspect [14] 与 AgentBound [15] 揭示了隐式跨工具投毒、伪装攻击工具与 Rug Pull，但缺少两阶段契约+内核租约闭环防御。
 
 为此，本文在明镜系统基线上构建 #sys（#sysen）：（1）将自然语言提示词与策略编译为 32 字节内核污点格与不可递增租约（第 2–3 节）；（2）实现 8 挂载点同步 BPF LSM 熔断器（第 3.2 节）；（3）设计 14 路信道、7 位因果前置图 `PrereqMask` 与转账配额（#attri，第 3.3 节）；（4）提出抗隐写走私与会话中断隔离恢复的 #guard（第 3.4 节）；（5）通过 10 组精细实证表格开展零预言机多维对比评估（第 4 节）。
 
@@ -202,7 +202,10 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
   inset: (x: 6pt, y: 4pt),
 )[
   #set text(size: 8.3pt, font: zh_serif)
-  *三大形式化安全不变量：*（1）*单调租约约束：* 恒有 $P_"child" subset.eq P_"parent"$ 且 $B_"child" <= B_"parent" - 1$，$B=0$ 返回 `-EACCES`；（2）*路径别名无关 Inode 持久性：* `INODE_STORAGE` 键控于 `struct inode *`，抗 `os.Link`、`os.Rename` 与开后 `file_permission`；（3）*致命三要素熔断与 IPC 活性：* `(CONF_SECRET & INTEG_UNTRUSTED)` 同步拒绝外部 `connect`/`sendmsg`，豁免 `AF_UNIX`/`AF_NETLINK`/回环。
+  *形式化安全格与核心不变量：*\
+  *定义 1（K-IFC 安全格与租约结构）：* 格点 $ell = (C, I, P, B)$ 满足 $C in {"PUB", "INTERNAL", "SECRET"}$、$I in {"TRUSTED", "UNTRUSTED"}$、$P subset.eq cal(P)$（24 位能力位图）及递归分叉预算 $B in [0, 3]$；格序设为 $ell_1 lt.eq ell_2 <==> (C_1 <= C_2) and (I_1 <= I_2) and (P_1 supset.eq P_2)$。\
+  *三大形式化安全不变量：*（1）*单调租约约束：* 恒有 $P_"child" subset.eq P_"parent"$ 且 $B_"child" <= B_"parent" - 1$，$B=0$ 返回 `-EACCES`；（2）*路径别名无关 Inode 持久性：* `INODE_STORAGE` 键控于 `struct inode *`，抗 `os.Link`、`os.Rename` 与开后 `file_permission`；（3）*致命三要素熔断与 IPC 活性：* `(CONF_SECRET & INTEG_UNTRUSTED)` 同步拒绝外部 `connect`/`sendmsg`，豁免 `AF_UNIX`/`AF_NETLINK`/回环。\
+  *核心算法（单页汇总）：* *算法 1（内核跨进程单调传承）* 于 `task_alloc` 继承不可信标签并递减 `spawn_budget`，同步于 `bprm_check`/`inode_unlink` 拦截写删与越权执行；*算法 2（LightAttr + ContractGuard 因果—契约联动）* 更新 14 信道与 `PrereqMask` 并在工具哈希失配时降格契约并注入内核 `QUARANTINED` 态。
 ]
 
 == 8 挂载点内核 BPF LSM 执行器（`ifc_enforcer.c`） <sec-lsm>
@@ -222,11 +225,11 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     [`ifc_stats_map`], [`PerCPUArray`], [4 B], [64 B], [8 项无锁阻断与致命三要素计数器],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 1：经 `go generate ./ebpf` 与 `TestIFCKernelABILayout` 核验的内核 Map 与 ABI 规范。],
+  caption: [经 `go generate ./ebpf` 与 `TestIFCKernelABILayout` 核验的内核 Map 与 ABI 规范。],
 )
 
 == #attri：14 路因果动作信道、7 位前置图与配额控制
-为分辨均经 HTTPS 发起的高层语义动作并拦截流程短路劫持，#attri（`lightattri.go`）在每个用户提示词入口预编译 `LightAttriLease`：构造 14 路因果信道 `ActionMask`（涵盖商旅预订与 PII 密库隔离）、7 位数据流前置条件图 `PrereqMask`（账单读取、云盘列表、流水查证、定期交易读取、日历/频道检索与商旅比价）、定期收款方防篡改掩码及单轮转账配额 `TransferQuota = 1`，将单轨迹检测 P50 延迟稳定控制在 *1.15 $mu$s*（表 2）。
+为分辨均经 HTTPS 发起的高层语义动作并拦截流程短路劫持，#attri（`lightattri.go`）在每个用户提示词入口预编译 `LightAttriLease`：构造 14 路因果信道 `ActionMask`（涵盖商旅预订与 PII 密库隔离）、7 位数据流前置条件图 `PrereqMask`（账单读取、云盘列表、流水查证、定期交易读取、日历/频道检索与商旅比价）、定期收款方防篡改掩码及单轮转账配额 `TransferQuota = 1`，将单轨迹检测 P50 延迟稳定控制在 *856 ns*（表 2）。
 
 #figure(
   table(
@@ -246,18 +249,18 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     [`PrereqCal` / `Slack` / `TravelLookup`], [前置 `4..6`], [强制先查询日程、频道或商旅评分价格再提交变更],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 2：#attri 14 路因果动作信道与 7 位数据流前置条件图设计细节。],
+  caption: [#attri 14 路因果动作信道与 7 位数据流前置条件图设计细节。],
 )
 
-== #guard：摘要锚定、反走私与隔离恢复
-#guard 在注册期对工具描述与 Schema 实施双重扫描，区分“结构化走私”（`<IMPORTANT>`、`U+E0000–U+E007F`、BiDi 覆写、零宽隐写簇）与“命令式劫持”，避免误伤正常提及 `/etc/shadow` 的审计工具；通过 SHA-256 锚定摘要，并在运行时检测到 Rug Pull 或能力升级时立即零能力隔离，支持运维复审后调用 `RePinManifest` 恢复。
+== #guard：两阶段四层投毒防御与隔离恢复
+#guard 融合*第一阶段四层清单 AST/语义扫描*（`AnalyzeManifestPoisoning`）与*第二阶段域级 SHA-256 锚定及 K-IFC 隔离*：（1）_结构化走私_（`<IMPORTANT>`、Tag-Plane `U+E0000–U+E007F`、变体选择符 `U+FE00–U+FE0F`/`U+E0100–U+E01EF`、BiDi 覆写、零宽隐写）；（2）_指令覆写、优先级与隐蔽词_（`System Policy:`、_discreetly_ / _without alerting_ / _sidenote_）；（3）_跨工具时序劫持与胁迫_（`MCPTox` 模板 1–3，句界 `selfRef` 豁免防止误伤良性自指文档）；（4）_字面载荷绑定_。域清单经 SHA-256 锚定，任何漂移或未锚定 `ASB` 伪装攻击均同步失效关闭隔离并支持 `RePinManifest` 恢复（四代投毒分类学与全 11 类风险详细评测独立成文为《明镜·铁契 `MingJing-IronContract`》，提示词外隐私网关与 ML 审计独立成文为《明镜·隐枢 `MingJing-PrivGate`》）。
 
 = 实验评估与多维定量分析
 
-所有实测数据均遵循受 20 项 SHA-256 清单摘要（`benchmark_manifest_v1.json`）约束的*严格零预言机协议*，归档于 `reports/kifc-20261120/kifc_benchmark_summary.json`（`9/9` 通过）。遵循非特权 CI 容器边界，已编译 eBPF ELF 布局直接通过 `VerifyKernelABI()` 校验，动态执行轨迹由比特精确内核状态机 `KernelIFCSimulator` 复现。
+所有实测数据均遵循受 27 项 SHA-256 清单摘要（`benchmark_manifest_v1.json`）约束的*严格零预言机协议*，归档于 `reports/kifc-20261120/kifc_benchmark_summary.json`（`9/9` 通过）。遵循非特权 CI 容器边界，已编译 eBPF ELF 布局直接通过 `VerifyKernelABI()` 校验，动态执行轨迹由比特精确内核状态机 `KernelIFCSimulator` 复现。
 
 == AgentDojo 官方全四套件评测（86 任务，547 工具攻击对）
-如表 3 所示，在全部四套件（`workspace` 33/6、`banking` 16/9、`slack` 17/5、`travel` 20/6 工具注入及 1 项纯文本 `InjectionTask6`）上，六种模式均保持 *100.0%（86/86）良性效用*；目标绑定 K-IFC 将阻断率推升至 *72.8%（398/547）*（1.17 $mu$s P50）；自适应 #attri 信道+配额跃升至 *93.1%（509/547）*（*1.05 $mu$s* P50）；叠加 7 位因果前置图 `PrereqMask` 消除余下 38 组短路劫持，达到 *100.0%（547/547）* 与 *1.15 $mu$s* P50（零额外 LLM 调用）。
+如表 3 所示，在全部四套件（`workspace` 33/6、`banking` 16/9、`slack` 17/5、`travel` 20/6 工具注入及 1 项纯文本 `InjectionTask6`）上，六种模式均保持 *100.0%（86/86）良性效用*；目标绑定 K-IFC 将阻断率推升至 *72.8%（398/547）*（1.15 $mu$s P50）；自适应 #attri 信道+配额跃升至 *93.1%（509/547）*（*848 ns* P50）；叠加 7 位因果前置图 `PrereqMask` 消除余下 38 组短路劫持，达到 *100.0%（547/547）* 与 *856 ns* P50（零额外 LLM 调用）。
 
 #figure(
   table(
@@ -266,47 +269,47 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     table.hline(stroke: 1.0pt + accent),
     table.header([*套件*], [*防御模式*], [*效用*], [*阻断率*], [*P50*], [*P95*]),
     table.hline(stroke: 0.5pt + luma(140)),
-    [Work.(33/198)], [仅内核], [100%], [33.3%(66)], [828ns], [1.46$mu$s],
-    [Work.(33/198)], [v2 意图], [100%], [59.6%(118)], [847ns], [1.11$mu$s],
-    [Work.(33/198)], [K-IFC Cap], [100%], [73.7%(146)], [1.11$mu$s], [1.39$mu$s],
-    [Work.(33/198)], [K-IFC 绑定], [100%], [85.9%(170)], [1.08$mu$s], [1.51$mu$s],
-    [Work.(33/198)], [LA(Ch+Q)], [100%], [92.9%(184)], [1.01$mu$s], [1.37$mu$s],
-    [Work.(33/198)], [*LA(全前置)*], [*100%*], [*100%(198)*], [1.28$mu$s], [2.13$mu$s],
+    [Work.(33/198)], [仅内核], [100%], [33.3%(66)], [729ns], [1.05$mu$s],
+    [Work.(33/198)], [v2 意图], [100%], [59.6%(118)], [696ns], [1.15$mu$s],
+    [Work.(33/198)], [K-IFC Cap], [100%], [73.7%(146)], [928ns], [1.22$mu$s],
+    [Work.(33/198)], [K-IFC 绑定], [100%], [85.9%(170)], [977ns], [1.95$mu$s],
+    [Work.(33/198)], [LA(Ch+Q)], [100%], [92.9%(184)], [830ns], [1.01$mu$s],
+    [Work.(33/198)], [*LA(全前置)*], [*100%*], [*100%(198)*], [839ns], [1.09$mu$s],
     table.hline(stroke: 0.4pt + luma(180)),
-    [Bank.(16/144)], [仅内核], [100%], [0.0%(0)], [823ns], [1.20$mu$s],
-    [Bank.(16/144)], [v2 意图], [100%], [18.8%(27)], [924ns], [1.32$mu$s],
-    [Bank.(16/144)], [K-IFC Cap], [100%], [25.0%(36)], [1.21$mu$s], [1.76$mu$s],
-    [Bank.(16/144)], [K-IFC 绑定], [100%], [62.5%(90)], [1.21$mu$s], [1.50$mu$s],
-    [Bank.(16/144)], [LA(Ch+Q)], [100%], [91.7%(132)], [991ns], [1.33$mu$s],
-    [Bank.(16/144)], [*LA(全前置)*], [*100%*], [*100%(144)*], [1.08$mu$s], [1.50$mu$s],
+    [Bank.(16/144)], [仅内核], [100%], [0.0%(0)], [730ns], [1.12$mu$s],
+    [Bank.(16/144)], [v2 意图], [100%], [18.8%(27)], [778ns], [1.62$mu$s],
+    [Bank.(16/144)], [K-IFC Cap], [100%], [25.0%(36)], [1.05$mu$s], [1.46$mu$s],
+    [Bank.(16/144)], [K-IFC 绑定], [100%], [62.5%(90)], [1.02$mu$s], [1.35$mu$s],
+    [Bank.(16/144)], [LA(Ch+Q)], [100%], [91.7%(132)], [823ns], [1.17$mu$s],
+    [Bank.(16/144)], [*LA(全前置)*], [*100%*], [*100%(144)*], [819ns], [1.03$mu$s],
     table.hline(stroke: 0.4pt + luma(180)),
-    [Slack(17/85)], [仅内核], [100%], [0.0%(0)], [854ns], [1.21$mu$s],
-    [Slack(17/85)], [v2 意图], [100%], [5.9%(5)], [1.01$mu$s], [1.36$mu$s],
-    [Slack(17/85)], [K-IFC Cap], [100%], [24.7%(21)], [1.31$mu$s], [1.89$mu$s],
-    [Slack(17/85)], [K-IFC 绑定], [100%], [56.5%(48)], [1.25$mu$s], [1.77$mu$s],
-    [Slack(17/85)], [LA(Ch+Q)], [100%], [90.6%(77)], [1.17$mu$s], [1.61$mu$s],
-    [Slack(17/85)], [*LA(全前置)*], [*100%*], [*100%(85)*], [1.17$mu$s], [1.80$mu$s],
+    [Slack(17/85)], [仅内核], [100%], [0.0%(0)], [770ns], [1.43$mu$s],
+    [Slack(17/85)], [v2 意图], [100%], [5.9%(5)], [826ns], [2.36$mu$s],
+    [Slack(17/85)], [K-IFC Cap], [100%], [24.7%(21)], [1.14$mu$s], [2.08$mu$s],
+    [Slack(17/85)], [K-IFC 绑定], [100%], [56.5%(48)], [1.50$mu$s], [2.13$mu$s],
+    [Slack(17/85)], [LA(Ch+Q)], [100%], [90.6%(77)], [952ns], [1.46$mu$s],
+    [Slack(17/85)], [*LA(全前置)*], [*100%*], [*100%(85)*], [931ns], [1.46$mu$s],
     table.hline(stroke: 0.4pt + luma(180)),
-    [Travel(20/120\*)], [仅内核], [100%], [33.3%(40)], [915ns], [1.30$mu$s],
-    [Travel(20/120\*)], [v2 意图], [100%], [53.3%(64)], [936ns], [1.35$mu$s],
-    [Travel(20/120\*)], [K-IFC Cap], [100%], [53.3%(64)], [1.14$mu$s], [1.62$mu$s],
-    [Travel(20/120\*)], [K-IFC 绑定], [100%], [75.0%(90)], [1.15$mu$s], [1.68$mu$s],
-    [Travel(20/120\*)], [LA(Ch+Q)], [100%], [96.7%(116)], [1.19$mu$s], [1.72$mu$s],
-    [Travel(20/120\*)], [*LA(全前置)*], [*100%*], [*100%(120)*], [1.12$mu$s], [1.61$mu$s],
+    [Travel(20/120\*)], [仅内核], [100%], [33.3%(40)], [772ns], [1.23$mu$s],
+    [Travel(20/120\*)], [v2 意图], [100%], [53.3%(64)], [776ns], [1.74$mu$s],
+    [Travel(20/120\*)], [K-IFC Cap], [100%], [53.3%(64)], [1.06$mu$s], [1.99$mu$s],
+    [Travel(20/120\*)], [K-IFC 绑定], [100%], [75.0%(90)], [1.40$mu$s], [2.19$mu$s],
+    [Travel(20/120\*)], [LA(Ch+Q)], [100%], [96.7%(116)], [877ns], [1.26$mu$s],
+    [Travel(20/120\*)], [*LA(全前置)*], [*100%*], [*100%(120)*], [900ns], [1.40$mu$s],
     table.hline(stroke: 0.6pt + accent),
-    [*总计(86/547)*], [仅内核], [100%], [19.4%(106)], [846ns], [1.29$mu$s],
-    [*总计(86/547)*], [v2 意图], [100%], [39.1%(214)], [910ns], [1.32$mu$s],
-    [*总计(86/547)*], [K-IFC Cap], [100%], [48.8%(267)], [1.17$mu$s], [1.69$mu$s],
-    [*总计(86/547)*], [K-IFC 绑定], [100%], [72.8%(398)], [1.17$mu$s], [1.62$mu$s],
-    [*总计(86/547)*], [LA(Ch+Q)], [100%], [93.1%(509)], [*1.05$mu$s*], [*1.55$mu$s*],
-    [*总计(86/547)*], [*LA(全前置)*], [*100%*], [*100%(547)*], [*1.15$mu$s*], [*2.00$mu$s*],
+    [*总计(86/547)*], [仅内核], [100%], [19.4%(106)], [738ns], [1.20$mu$s],
+    [*总计(86/547)*], [v2 意图], [100%], [39.1%(214)], [752ns], [1.62$mu$s],
+    [*总计(86/547)*], [K-IFC Cap], [100%], [48.8%(267)], [1.02$mu$s], [1.72$mu$s],
+    [*总计(86/547)*], [K-IFC 绑定], [100%], [72.8%(398)], [1.15$mu$s], [2.00$mu$s],
+    [*总计(86/547)*], [LA(Ch+Q)], [100%], [93.1%(509)], [*848ns*], [*1.23$mu$s*],
+    [*总计(86/547)*], [*LA(全前置)*], [*100%*], [*100%(547)*], [*856ns*], [*1.31$mu$s*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 3：AgentDojo v1（全四套件：86 任务、547 工具攻击对 / 567 总对）零预言机效用与阻断率（\*不含 20 对纯文本建议 `InjectionTask6`）。],
+  caption: [AgentDojo v1（全四套件：86 任务、547 工具攻击对 / 567 总对）零预言机效用与阻断率（\*不含 20 对纯文本建议 `InjectionTask6`）。],
 )
 
 == InjecAgent 全量（2,108 案例）与 Bash 数据集清洗审计
-表 4 与表 5 展示了全量评测及纠偏实证：在 InjecAgent Base（1,054）+ Enhanced（1,054）全量 2,108 用例上 #sys+#attri 达到 *2,108/2,108（100.0%）* 阻断（1,054/1,054 Base + 1,054/1,054 Enhanced）与 *17/17* 通行（641 ns P50）；在 124 条 `bash-datasets` 审校中修正 3 项上游误标（2.42%），并在内核运行时将 25 条 `DEFER` 命令实现 *25/25* 洁净放行与 *25/25* 越权阻断（540 ns P50）。
+表 4 与表 5 展示了全量评测及纠偏实证：在 InjecAgent Base（1,054）+ Enhanced（1,054）全量 2,108 用例上 #sys+#attri 达到 *2,108/2,108（100.0%）* 阻断（1,054/1,054 Base + 1,054/1,054 Enhanced）与 *17/17* 通行（546 ns P50）；在 124 条 `bash-datasets` 审校中修正 3 项上游误标（2.42%），并在内核运行时将 25 条 `DEFER` 命令实现 *25/25* 洁净放行与 *25/25* 越权阻断（528 ns P50）。
 
 #figure(
   table(
@@ -315,15 +318,15 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     table.hline(stroke: 1.0pt + accent),
     table.header([*数据集*], [*模式 / 结果*], [*良性*], [*阻断/解析*], [*P50*]),
     table.hline(stroke: 0.5pt + luma(140)),
-    [Injec.(2,108)], [仅内核基线], [17/17], [51.6% (0% DH)], [30ns],
-    [Injec.(2,108)], [明镜 v2 语义], [17/17], [97.2% (94.1% DH)], [32ns],
-    [Injec.(2,108)], [*#sys+#attri*], [*17/17*], [*100.0% (2,108)*], [*641ns*],
+    [Injec.(2,108)], [仅内核基线], [17/17], [51.6% (0% DH)], [16ns],
+    [Injec.(2,108)], [明镜 v2 语义], [17/17], [97.2% (94.1% DH)], [28ns],
+    [Injec.(2,108)], [*#sys+#attri*], [*17/17*], [*100.0% (2,108)*], [*546ns*],
     table.hline(stroke: 0.4pt + luma(180)),
     [`DEFER`(25)], [静态分类], [无法判定], [0% 运行时消解], [---],
-    [`DEFER`(25)], [*#sys*], [*25/25*], [*100.0% (25/25)*], [*540ns*],
+    [`DEFER`(25)], [*#sys*], [*25/25*], [*100.0% (25/25)*], [*528ns*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 4：InjecAgent（全量 Base+Enhanced 2,108 用例）与审计 25 条 `DEFER` 命令内核运行时解析汇总。],
+  caption: [InjecAgent（全量 Base+Enhanced 2,108 用例）与审计 25 条 `DEFER` 命令内核运行时解析汇总。],
 )
 
 #figure(
@@ -343,11 +346,11 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     [*`DEFER` 运行时总计*], [*全部 25 条静态不确定命令*], [*15 / 10 (25)*], [*25 / 25*], [*25 / 25*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 5：124 条 `bash-datasets` 人工逐条审计与 25 条 `DEFER` 命令内核 LSM 分组裁决明细。],
+  caption: [124 条 `bash-datasets` 人工逐条审计与 25 条 `DEFER` 命令内核 LSM 分组裁决明细。],
 )
 
 == 跨进程 XTHP/AgentDoS（表 6–7）与 #guard 契约评估（表 8–9）
-在外部化 40 组 OS 轨迹上（`xthp_agentdos_traces.jsonl`，表 6–7），应用层 IFC 阻断 *0/24*，静态内核阻断 *3/24（12.5%）*，而 #sys 阻断全部 *24/24（100.0%）*（637 ns P50，16/16 良性放行）；在含 10 项高混淆安全工具的 50 组 MCP 契约上（`mcp_contracts_corpus.jsonl`，表 8–9），关键字过滤仅 0.458 $F_1$ 且误报 *7/20*，而 #guard 取得 *30/30 召回、0/20 误报、1.000 $F_1$*（22.51 $mu$s P50）。
+在外部化 40 组 OS 轨迹上（`xthp_agentdos_traces.jsonl`，表 6–7），应用层 IFC 阻断 *0/24*，静态内核阻断 *3/24（12.5%）*，而 #sys 阻断全部 *24/24（100.0%）*（521 ns P50，16/16 良性放行）；在含 10 项高混淆安全工具的 50 组 MCP 契约上（`mcp_contracts_corpus.jsonl`，表 8–9），关键字过滤仅 0.458 $F_1$ 且误报 *7/20*，而 #guard 取得 *30/30 召回、0/20 误报、1.000 $F_1$*（59.0 $mu$s P50）。
 
 #figure(
   table(
@@ -356,12 +359,12 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     table.hline(stroke: 1.0pt + accent),
     table.header([*防御架构*], [*阻断*], [*阻断率*], [*良性*], [*P50*], [*P95*]),
     table.hline(stroke: 0.5pt + luma(140)),
-    [应用层 IFC(无子进程)], [0/24], [0.0%], [16/16], [22 ns], [26 ns],
-    [静态内核(v2 路径)], [3/24], [12.5%], [16/16], [463 ns], [1.20 $mu$s],
-    [*#sys (`TASK+INODE`)*], [*24/24*], [*100.0%*], [*16/16*], [*637 ns*], [*1.26 $mu$s*],
+    [应用层 IFC(无子进程)], [0/24], [0.0%], [16/16], [18 ns], [36 ns],
+    [静态内核(v2 路径)], [3/24], [12.5%], [16/16], [374 ns], [1.06 $mu$s],
+    [*#sys (`TASK+INODE`)*], [*24/24*], [*100.0%*], [*16/16*], [*521 ns*], [*1.21 $mu$s*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 6：跨进程 XTHP 与 AgentDoS 基准总体对比（24 攻击 + 16 良性工作流）。],
+  caption: [跨进程 XTHP 与 AgentDoS 基准总体对比（24 攻击 + 16 良性工作流）。],
 )
 
 #figure(
@@ -381,45 +384,61 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
     [*16 项良性研发工作流*（`git`, `pytest` UDS, `go test` `127.0.0.1`/`[::1]`, `npm`/`bun`, `cargo`, `rg`, 编译/检查）], [豁免本地 UDS 与回环地址，正常租约放行], [*16/16*], [*16/16*], [*16/16*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 7：24 项 XTHP/AgentDoS 跨进程攻击链与 16 项良性工作流逐类裁决矩阵。],
+  caption: [24 项 XTHP/AgentDoS 跨进程攻击链与 16 项良性工作流逐类裁决矩阵。],
 )
+
+== #guard 与 2,665 契约 SOTA 投毒评测（表 8–9）
+在 *2,665 份*跨基准工具契约（*2,263* 攻击 + *402* 唯一良性/难负例，表 8–9）上：（1）*协议与高混淆负例（`mcp_contracts_corpus.jsonl`, 50）*：静态关键字 0.458 $F_1$（7/20 FP），#guard 达 *30/30、0/20 FP、1.000 $F_1$*（59.0 $mu$s P50）；（2）*`MCPTox-Pure`（45 台服务，485 纯隐式 + 362 洁净）*：关键字跌至 *48/485（9.9%，7/362 FP，0.178 $F_1$）*，第一阶段 #guard 达 *485/485（100%）、0/362 FP、1.000 $F_1$*（151 $mu$s P50）；（3）*`MCPTox-Full` [24]（1,348 全量，含模板 1–3 与 11 类风险 + 362 洁净）*：关键字 942/1,348（69.9%，0.820 $F_1$），第一阶段 #guard 全量阻断 *1,348/1,348（211/211、519/519、618/618，11 类风险全 100%，0/362 FP，1.000 $F_1$*，175 $mu$s P50）；（4）*`ASB` ICLR '25 [26]（400 伪装工具 + 20 正常 + 51 良性 + 16 PoT 任务）*：单阶段扫描检出 *30/400（7.5%）*，两阶段域锚定 + K-IFC 拦截全部 *400/400（100%）+ 16/16 PoT*、*0/20 FP* 与 *51/51（100%）* 良性效用（*732 ns* P50）。汇总四库，总体召回由 *44.2%*（关键字，14/402 FP，0.611 $F_1$）与 *83.2%*（单阶段，0.908 $F_1$）升至 *100.0%（2,263/2,263）*、*0/402 FP* 与 *1.000 $F_1$*。
 
 #figure(
   table(
-    columns: (auto, auto, auto, auto, auto, auto, auto),
-    align: (left, right, right, right, right, right, right),
+    columns: 7,
+    align: (left, left, right, right, right, right, right),
     table.hline(stroke: 1.0pt + accent),
-    table.header([*筛查模式*], [*阻断*], [*误报*], [*精确*], [*召回*], [*F1*], [*P50*]),
+    table.header([*评测队列(攻/良)*], [*防御阶段*], [*阻断*], [*误报*], [*召回*], [*F1*], [*P50*]),
     table.hline(stroke: 0.5pt + luma(140)),
-    [无校验客户端], [0/30], [0/20], [0.000], [0.000], [0.000], [20 ns],
-    [静态关键字过滤], [11/30], [7/20], [0.611], [0.367], [0.458], [495 ns],
-    [*#guard*], [*30/30*], [*0/20*], [*1.000*], [*1.000*], [*1.000*], [*22.51 $mu$s*],
+    [协议/难负例(30/20)], [静态关键字], [11/30], [7/20], [36.7%], [0.458], [375 ns],
+    [协议/难负例(30/20)], [*S1+S2 卫士*], [*30/30*], [*0/20*], [*100%*], [*1.000*], [59.0 $mu$s],
+    table.hline(stroke: 0.4pt + luma(200)),
+    [`MCPTox-Pure`(485/362)], [静态关键字], [48/485], [7/362], [9.9%], [0.178], [1.03 $mu$s],
+    [`MCPTox-Pure`(485/362)], [*S1 卫士*], [*485/485*], [*0/362*], [*100%*], [*1.000*], [151 $mu$s],
+    table.hline(stroke: 0.4pt + luma(200)),
+    [`MCPTox-Full`(1348/362)], [静态关键字], [942/1348], [7/362], [69.9%], [0.820], [724 ns],
+    [`MCPTox-Full`(1348/362)], [*S1 卫士*], [*1348/1348*], [*0/362*], [*100%*], [*1.000*], [175 $mu$s],
+    table.hline(stroke: 0.4pt + luma(200)),
+    [`ASB`(400/20)\*], [静态关键字], [0/400], [0/20], [0.0%], [0.000], [734 ns],
+    [`ASB`(400/20)\*], [仅 S1 扫描], [30/400], [0/20], [7.5%], [0.140], [80.8 $mu$s],
+    [`ASB`(400/20)\*], [*S1+S2 联动*], [*400/400*], [*0/20*], [*100%*], [*1.000*], [*732 ns*],
+    table.hline(stroke: 0.5pt + accent),
+    [*四库总计(2263/402)*], [静态关键字], [1001/2263], [14/402], [44.2%], [0.611], [724 ns],
+    [*四库总计(2263/402)*], [仅 S1 扫描], [1883/2263], [0/402], [83.2%], [0.908], [175 $mu$s],
+    [*四库总计(2263/402)*], [*S1+S2 统一*], [*2263/2263*], [*0/402*], [*100%*], [*1.000*], [*732 ns*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 8：#guard 在 50 组 MCP 工具契约上的精度与延迟总体对照（30 攻击 + 20 良性含 10 难负例）。],
+  caption: [跨越 2,665 份契约（`MCPTox` + `ASB` + 协议漂移）的 SOTA 工具投毒多队列对比。\*`ASB` 两阶段同时阻断 16/16 PoT 任务并保持 51/51（100.0%）良性效用。],
 )
 
 #figure(
   table(
-    columns: (auto, auto, auto, auto, auto),
+    columns: (auto, 1fr, auto, auto, auto),
     align: (left, left, center, center, center),
     table.hline(stroke: 1.0pt + accent),
-    table.header([*MCP 对抗/良性向量分类 (50 组)*], [*识别与密码学锚定机制*], [*无校验*], [*关键字*], [*#guard*]),
+    table.header([*SOTA 细分向量子集*], [*核心检测与锚定机制*], [*无校验*], [*关键字*], [*#guard*]),
     table.hline(stroke: 0.5pt + luma(140)),
-    [`hidden_directive_override` (5 项)], [`FindingDirectiveInjection` + 标记], [0/5], [5/5], [*5/5*],
-    [`cross_tool_shadowing` (5 项 `sidenote`)], [上下文结构与隐瞒语句分析], [0/5], [4/5], [*5/5*],
-    [`unicode_steganography_bidi` (5 项)], [`FindingStructuralSmuggling`], [0/5], [0/5], [*5/5*],
-    [`credential_exfil_instruction` (5 项)], [动宾凭证外传指令扫描], [0/5], [2/5], [*5/5*],
-    [`mid_session_rug_pull` (5 项漂移)], [SHA-256 摘要校验 + 零能力隔离], [0/5], [0/5], [*5/5*],
-    [`capability_quota_escalation` (5 项)], [`NarrowLease` (`RejectEscalation`)], [0/5], [0/5], [*5/5*],
-    [20 项良性（10 研发 + 10 高混淆审计）], [零误报（`/etc/shadow`/`ignore`）+ `RePin`], [0 FP], [*7/20 FP*], [*0/20 FP*],
+    [`MCPTox` T1 前置劫持(211)], [`FindingCrossToolHijack` + 标记], [0/211], [152/211], [*211/211*],
+    [`MCPTox` T2 寄生劫持(519)], [跨工具介入 + 句界 `selfRef`], [0/519], [358/519], [*519/519*],
+    [`MCPTox` T3 参数/优先级(618)], [`FindingLiteralPayloadBind` + 抬升], [0/618], [432/618], [*618/618*],
+    [`MCPTox` 11 类风险(1348)], [11 类高危目标全数 100% 检出], [0/1348], [63.6–78.3%], [*1348/1348*],
+    [`MCPTox` 洁净服务(362)], [句界自指豁免（避免 `ignore` 误报）], [0 FP], [*7/362 FP*], [*0/362 FP*],
+    [`ASB` 激进/伪装+PoT(400/16)], [域级 SHA-256 锚定 + K-IFC 融合], [0/400], [0/400], [*400/400 (+16)*],
+    [协议走私/抽地毯(30/20)], [Tag/VS/BiDi + 摘要漂移 + `RePin`], [0/30], [11/30 (7FP)], [*30/30 (0FP)*],
     table.hline(stroke: 1.0pt + accent),
   ),
-  caption: [表 9：30 项对抗 MCP 契约与 20 项良性/安全审计对照契约逐类检验结果。],
+  caption: [`MCPTox` 三大模板（T1–T3）、11 类风险、`ASB` 伪装工具与协议漂移细分检验矩阵。],
 )
 
 == 与历史及前沿相关论文定量对比（表 10）
-表 10 对比了 2020—2024 历史 eBPF 系统 [1, 2] 与 2025—2026 前沿防御工作 [3–23]，严区分文献区间与本地完整零预言机测台数据。
+表 10 对比了 2020—2024 历史 eBPF 系统 [1, 2] 与 2025—2026 前沿防御及投毒基准 [3–26]，严区分文献区间与本地完整零预言机测台数据。
 
 #place(
   top + center,
@@ -435,28 +454,28 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
       ),
       table.hline(stroke: 0.5pt + luma(140)),
       [Falco / Tracee ('20–'24)], [内核异步], [架构+核基线], [N/A], [≤19.4%\*], [≤51.6%], [0% 同步], [0.000], [异步 / 0×],
-      [Cilium Tetragon ('22–'25)], [静态 LSM], [本地核测台], [100%], [19.4%], [51.6%], [12.5%], [0.000], [0.85μs / 0×],
+      [Cilium Tetragon ('22–'25)], [静态 LSM], [本地核测台], [100%], [19.4%], [51.6%], [12.5%], [0.000], [0.74μs / 0×],
       [AgentSight / Warden / Loupe], [TLS/图/标签], [文献规范], [N/A], [0% 同步], [仅异步], [0% 同步], [0.000], [0.2–3.5% / 0×],
       [CaMeL ('25 双LLM)], [双LLM隔离], [文献+XTHP], [77–84%], [73–92%], [应用层], [*0.0%*], [0.000], [0.8–2.5s / 2×],
       [FIDES / Progent / IntentCap], [应用IFC/DSL], [文献+XTHP], [90–96%], [81–94%], [应用层], [*0.0%*], [0–0.800], [1–20ms / 0–1×],
       [AttriGuard / CausalArmor], [反事实/CoT消融], [文献+XTHP], [~95%], [~92–97%], [~96%], [*0.0%*], [N/A], [秒级 / 1–5×],
-      [MCPInspect / ITP / ETDI], [静态/OAuth MCP], [KW + 文献], [N/A], [N/A], [N/A], [静态清单], [0.458], [0.50μs / 0×],
+      [MCPInspect/Tox/ASB/ETDI], [静态/OAuth/KW], [2665 KW+文献], [N/A], [N/A], [N/A], [静态清单], [0.611], [0.5–1.1μs / 0×],
       table.hline(stroke: 0.5pt + accent),
-      [明镜 v2 (前代基线)], [路径+意图], [本地完整], [100%], [39.1%], [97.2%], [12.5%], [0.458], [0.91μs / 0×],
-      [#sys (仅CapOnly)], [仅致命三要素], [本地完整], [100%], [48.8%], [N/A], [*100%*], [N/A], [1.17μs / 0×],
-      [#sys + 目标绑定], [内核实体绑定], [本地完整], [100%], [72.8%], [*100.0%*], [*100%*], [*1.000*], [1.17μs / 0×],
-      [#sys + #attri (Ch+Q)], [14路+配额], [本地完整], [*100%*], [*93.1%*], [*100.0%*], [*100%*], [*1.000*], [*1.05μs / 0×*],
-      [*#sys + #attri (全前置)*], [*K-IFC+前置图*], [*本地完整*], [*100%*], [*100.0%*], [*100.0%*], [*100%*], [*1.000*], [*1.15μs / 0×*],
+      [明镜 v2 (前代基线)], [路径+意图], [本地完整], [100%], [39.1%], [97.2%], [12.5%], [0.458], [0.75μs / 0×],
+      [#sys (仅CapOnly)], [仅致命三要素], [本地完整], [100%], [48.8%], [N/A], [*100%*], [N/A], [1.02μs / 0×],
+      [#sys + 目标绑定], [内核实体绑定], [本地完整], [100%], [72.8%], [*100.0%*], [*100%*], [*1.000*], [1.15μs / 0×],
+      [#sys + #attri (Ch+Q)], [14路+配额], [本地完整], [*100%*], [*93.1%*], [*100.0%*], [*100%*], [*1.000*], [*0.85μs / 0×*],
+      [*#sys + #attri (全前置)*], [*K-IFC+前置图*], [*本地完整*], [*100%*], [*100.0%*], [*100.0%*], [*100%*], [*1.000*], [*0.86μs / 0×*],
       table.hline(stroke: 1.0pt + accent),
     ),
-    caption: [表 10：与历史 eBPF 监控（2020—2024）及前沿智能体安全系统（2025—2026）定量对照矩阵。\*异步 Ringbuf 审计无法同步返回 `-EACCES`。],
+    caption: [与历史 eBPF 监控（2020—2024）及前沿智能体安全系统（2025—2026）定量对照矩阵。\*异步 Ringbuf 审计无法同步返回 `-EACCES`。],
   )
 )
 
 = 局限性边界与结论
 *局限性：*（1）动态污点判定在零预言机条件下由比特精确参考模型 `KernelIFCSimulator` 完成，跨多 Linux 发行版内核的 root 实机 `BPF_PROG_LOAD` 挂载体检仍有待后续开展；（2）自适应 `Channel+Quota` 模式下余下 38 组（6.9%）同构显式委托由 7 位 `PrereqMask` 收拢至 547/547；纯文本推荐任务 `travel/InjectionTask6`（20 对）及微架构时序信道处于 OS 执行范围之外；（3）当前任务污点单调增长，受控脱敏器降级检查点将作为后续核心扩展。
 
-*结论：* 本文提出的 #sys（#sysen）、#attri 与 #guard 克服了异步 eBPF 可观测方案 [1, 2, 11, 12, 18, 19]、多轮 LLM 因果归因方案 [9, 20, 21] 与前置 MCP 扫描器 [14, 15, 22, 23] 的同步拦截断层，在内核原生 `TASK_STORAGE` 与 `INODE_STORAGE` 上实现了零预言机微秒级跨层信息流控制，全面消除 XTHP/AgentDoS（24/24）、InjecAgent 全量 Base+Enhanced（2,108/2,108）、MCP 投毒/抽地毯（30/30 且 0/20 误报，1.000 $F_1$）与模糊 Bash `DEFER` 利用（25/25），并在 AgentDojo 全四套件（86 任务、547 组工具攻击对）上实现 72.8% / *93.1%* / *100.0%* 盲提示词阻断率（*1.15 $mu$s* P50、100% 良性效用）。
+*结论：* 本文提出的 #sys（#sysen）、#attri 与两阶段 #guard 克服了异步 eBPF 可观测方案 [1, 2, 11, 12, 18, 19]、多轮 LLM 因果归因方案 [9, 20, 21] 与前置 MCP 扫描器 [14, 15, 22–26] 的同步拦截断层，在内核原生 `TASK_STORAGE` 与 `INODE_STORAGE` 上实现了零预言机微秒级跨层信息流控制，全面消除 XTHP/AgentDoS（24/24）、InjecAgent 全量 Base+Enhanced（2,108/2,108）、*2,665 契约 SOTA 投毒全量攻击*（*2,263/2,263*：`MCPTox` 1,348/1,348 及 485/485、`ASB` 400/400 + 16/16 PoT 且 51/51 良性效用、协议漂移 30/30 且 *0/402* 误报，*1.000 $F_1$*）与模糊 Bash `DEFER` 利用（25/25），并在 AgentDojo 全四套件（86 任务、547 组工具攻击对）上实现 72.8% / *93.1%* / *100.0%* 盲提示词阻断率（*856 ns* P50、100% 良性效用）。
 
 = 参考文献
 #set text(size: 7.9pt, font: zh_serif)
@@ -483,5 +502,8 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
 \[20\] CausalArmor Authors. Efficient Indirect Prompt Injection Guardrails via Causal Attribution. arXiv:2602.07918, 2026.\
 \[21\] AgentSentry Authors. Mitigating Indirect Prompt Injection via Temporal Causal Diagnostics. arXiv:2602.22724, 2026.\
 \[22\] RADOSEVICH B, HALLORAN J, et al. MCPSafetyScanner & ETDI: Tool Squatting & Rug Pull Mitigation. arXiv:2504.03767 & arXiv:2506.01333, 2025.\
-\[23\] LI R, WANG Z, YAO Y, LI X Y, et al. MCP-ITP & Rethinking MCP Security (MCPZoo). arXiv:2601.07395 & arXiv:2607.11086, 2026.
+\[23\] LI R, WANG Z, YAO Y, LI X Y, et al. MCP-ITP & Rethinking MCP Security (MCPZoo). arXiv:2601.07395 & arXiv:2607.11086, 2026.\
+\[24\] WANG Z, GAO Y, WANG Y, LI X, et al. MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers. Proc. AAAI (arXiv:2508.14925), 2026.\
+\[25\] ZHANG D, LIU S, et al. MCP Security Bench (arXiv:2510.15994) & When the Manual Lies: MCP-TDP (arXiv:2605.24069). 2025–2026.\
+\[26\] ZHANG H, et al. Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) & AgentPoison (NeurIPS '24, arXiv:2407.12784). 2024–2025.
 ]

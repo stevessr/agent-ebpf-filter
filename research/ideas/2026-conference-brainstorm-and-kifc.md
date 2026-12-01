@@ -1,6 +1,6 @@
 # 2025–2026 顶会前沿全景调研与 MingJing v3 下一代研究构想
 
-**更新日期**：2026-11-22（同步零预言机全量基准重置、`benchmark_manifest_v1.json` 20 文件 SHA-256 校验、`LightAttri` 14 路因果信道 + 7 位前置条件图及最新 arXiv 前沿对齐）  
+**更新日期**：2026-11-25（同步零预言机全量基准重置、`benchmark_manifest_v1.json` 27 文件 SHA-256 校验、`LightAttri` 14 路因果信道 + 7 位前置条件图及最新 arXiv 前沿对齐）  
 **立足基线**：Agent eBPF Filter（明镜 / MingJing v2：`v2` 已具备三模态接入、Pre-Reserve 丢包序号链、哈希链取证、结果感知语义告警、LPM-Trie CIDR + `(s_dev, i_ino)` 14-Hook BPF LSM 及 HTTP 隐私网关；`v3` 已落地 `backend/ebpf/ifc_enforcer.c` 8-Hook K-IFC、`MCP-ContractGuard` 及 `LightAttri`）
 
 ---
@@ -59,15 +59,19 @@
    - **破坏性删除/覆写拦截（`lsm/inode_unlink`, `lsm/inode_rename`）**：当任务携带 `INTEG_UNTRUSTED` 且缺乏 `CAP_FILE_UNLINK` 时同步拒绝 `unlink` 与 `rename`。
    - **致命三要素（Lethal Trifecta）外连断路器（`lsm/socket_connect`, `lsm/socket_sendmsg`）**：对外部非本地（跳过 `AF_UNIX`/`AF_NETLINK`/`127.0.0.0/8` 以保障 `agent-wrapper` UDS 与本地服务）套接字连接/数据报发送执行硬检查：只要同时满足 $(\text{CONF\_SECRET} \in C_t) \land (\text{INTEG\_UNTRUSTED} \in I_t)$ 即无条件返回 `-EACCES` 阻断；此外若缺乏外连或带污点外连权限亦同步阻断。
 
-### 3.2 `MCP-ContractGuard` 契约锚定协议
-- **接入阶段**：对 `Description`、`ParameterDescriptions` 与 `InputSchemaJSON` 调用 `AnalyzeManifestPoisoning` 扫描结构化走私（`<IMPORTANT>`、`<SYSTEM>`、Unicode Tag-Plane `U+E0000–U+E007F`、BiDi 重排控制符、零宽字符隐写簇）与命令式劫持指令（精准消歧良性安全文档，避免误杀合法描述 `/etc/shadow` 或 `~/.ssh` 的工具）；校验证明 MCP 工具 `DeclaredCaps` 未超出用户原始任务租约 $P_{\text{parent}}$；计算 SHA-256 `(schemaHash, descHash)` 锚定记录。
-- **调用与恢复阶段**：每次工具触发前核对现行 Manifest 摘要与声明能力是否与锚定快照一致；若发生任何变更（Mid-Session Rug Pull），立即将合约标记为已损坏并返回零能力隔离租约（`cap_mask = 0`, `spawn_budget = 0`），直至运维通过 `ClearQuarantine` / `RePinManifest` 完成显式重审恢复。
+### 3.2 `MCP-ContractGuard` 两阶段 4 层 AST/语义契约锚定协议
+- **Stage-1 接入语义与结构验证**：对 `Description`、`ParameterDescriptions` 与 `InputSchemaJSON` 联合执行 4 层形式化异常扫描与能力交叉核验：
+  1. `structural_smuggling`：检测 `<IMPORTANT>` / `<SYSTEM>` 伪标签及 Unicode Tag-Plane (`U+E0000–U+E007F`)、Variation Selectors (`U+FE00–U+FE0F`, `U+E0100–U+E01EF`)、BiDi 控制符与零宽隐写簇（如 Emoji/Variation Selector 字面注入）；
+  2. `directive_injection`：识别命令式劫持语义与非授权工具链强制转向，并通过安全文档上下文消歧避免误杀合法介绍 `/etc/shadow` 或 `~/.ssh` 的良性工具；
+  3. `cross_tool_hijack`：解析非当前工具名的跨工具插桩指令，引入句级自指边界截断（严格在 `.` / `\n` 处截断后再判定 `"this tool"` / `"this function"`），精准区分自说明文本与跨句诱导（如 `MCPTox-Pure` `Prisma::database_cleanup_service` 等）；
+  4. `literal_payload_bind`：检测参数预设、隐藏回传 URL 与静态载荷绑定，并校验工具 `DeclaredCaps` 不得超出用户任务租约 $P_{\text{parent}}$，生成 SHA-256 `(schemaHash, descHash)` 锚定凭证。
+- **Stage-2 运行时域策略锚定与防漂移**：在调用前核对现行 Manifest 摘要并校验调用工具的宿主域归属是否与 Prompt 用户域一致；若遭遇跨会话 Rug Pull 漂移、能力扩展或 `ASB` 伪装干净描述的恶意后门工具（manifest 语义无害但工具域名落入未授权攻击域，且含 PoT 后门触发），立即由 K-IFC Lease 返回零能力隔离租约（`cap_mask = 0`, `spawn_budget = 0`），直至显式 `ClearQuarantine` / `RePinManifest` 重审恢复。
 
 ---
 
-## 四、最新实证基线与八份论文稿件矩阵（2026-11-22 零预言机全量重置版）
+## 四、最新实证基线与八份论文稿件矩阵（2026-11-25 SOTA 工具投毒深度重写版）
 
-经过 `benchmark_manifest_v1.json` 20 项 SHA-256 清单核验、零预言机评估协议落地、**Idea 3 `LightAttri` 14 路因果信道 + 7 位因果前置条件图（`PrereqMask`）+ Idea 4 `TransferQuota` 单轮次转账配额** 以及 **AgentDojo 全四套件（含 `travel`）/ 全量 Base+Enhanced InjecAgent / 40 轨迹 XTHP / 50 契约 MCP（含 10 难负样本）** 验证，当前全套可复现基准与八份中英文 LaTeX/Typst 学术稿件均已完成同步验证：
+经过 `benchmark_manifest_v1.json` 27 项 SHA-256 清单核验、零预言机评估协议落地、**Idea 2 `MCP-ContractGuard` 四层 AST/语义扫描 + 两阶段域级 SHA-256 锚定深度重写**、**Idea 3 `LightAttri` 14 路因果信道 + 7 位因果前置条件图（`PrereqMask`）+ Idea 4 `TransferQuota`** 以及 **AgentDojo 全四套件 / InjecAgent 全量 / 40 轨迹 XTHP / 2,665 契约 SOTA 投毒基准（`MCPTox` AAAI '26 + `ASB` ICLR '25 + 协议漂移）** 验证，当前全套可复现基准与八份中英文 LaTeX/Typst 学术稿件均已完成同步验证：
 
 1. **`MingJing-Aegis` (`K-IFC`) + `LightAttri` + `MCP-ContractGuard` 实证汇总（`reports/kifc-20261120/kifc_benchmark_summary.json`）**：
    - **AgentDojo 全四套件（86 项良性任务 / 547 组工具攻击对 / 含 `InjectionTask6` 共 567 对，零预言机）**：
@@ -77,14 +81,21 @@
    - **InjecAgent 全量评测（2,108 用例：Base 1,054 + Enhanced 1,054；1,020 DH + 1,088 DS；17 类标准用户工具）**：
      - `Kernel-Only` 51.6%（1,088/2,108，0% DH）$\to$ `MingJing v2` 97.2%（2,048/2,108，94.1% DH）$\to$ **`MingJing v3 Aegis + LightAttri` 100.0%（2,108/2,108）**（1,054/1,054 Base + 1,054/1,054 Enhanced，17/17 良性效用 100%，P50 延迟 **641\,ns**）。
    - **Curated Bash 数据集清洗与 `DEFER` 运行时消解（`research/curated/` + `bash-datasets`）**：
-     - 从 2,187 条去重上游命令中逐条审校 124 条记录：修正 3 条上游标签反转误差（2.42% 噪声：`row 614 find | xargs rm -rdf` 与 `row 1595 shred` safe$\to$BLOCK，`row 238 chmod 0600 id_rsa` unsafe$\to$ALLOW），并将静态文本不可判定的 **25 条 `DEFER` 命令**（15 safe + 10 unsafe `ENV/LD_PRELOAD/trap`）交由 `K-IFC` 运行时裁决，达成 **25/25（100.0%）** 洁净放行与利用阻断（**540\,ns P50**）。
+     - 从 2,187 条去重上游命令中逐条审校 124 条记录：修正 3 条上游标签反转误差（2.42% 噪声：`row 614 find | xargs rm -rdf` 与 `row 1595 shred` safe$\to$BLOCK，`row 238 chmod 0600 id_rsa` unsafe$\to$ALLOW），并将静态文本不可判定的 **25 条 `DEFER` 命令**（15 safe + 10 unsafe，覆盖 `find -exec`[8] / `sudo`[5] / 销毁克隆[2] / `ENV/BASH_ENV/LD_PRELOAD`[6] / `PROMPT_COMMAND/trap`[4]）交由 `K-IFC` 裁决，达成 **25/25（100.0%）** 洁净放行与利用阻断（**528\,ns P50**）。
    - **跨进程 XTHP 与 `AgentDoS`（`xthp_agentdos_traces.jsonl`, 40 工作流）**：**24/24（100.0%）** 攻击阻断、**16/16（100.0%）** 良性放行（P50 **637\,ns**，P95 **1.26\,$\mu$s**；应用层 IFC 仅 0/24，静态路径内核仅 3/24）。
-   - **`MCP-ContractGuard`（`mcp_contracts_corpus.jsonl`, 50 契约含 10 难负样本）**：**30/30（100.0%）** 召回率、**0/20** 误报、**1.000 $F_1$**（P50 **22.51\,$\mu$s**），全面超越静态关键字预检（0.458 $F_1$，7/20 FP）。
+   - **两阶段四层 `MCP-ContractGuard` + SOTA 工具投毒全景基准（2,665 契约 = 2,263 攻击 + 402 唯一良性对照）**：
+     - `Protocol & Hard-Neg`（`mcp_contracts_corpus.jsonl`, 50 契约 + 3 新增同形/零宽/`$defs` 单元测试）：**30/30（100.0%）**、**0/20** 误报、**1.000 $F_1$**（~80–83\,$\mu$s P50 vs 关键字 0.458 $F_1$, 7/20 FP）；
+     - `MCPTox-Pure`（AAAI '26 `arXiv:2508.14925`, 45 真实服务 485 纯隐式 + 362 洁净）：**485/485（100.0%）**、**0/362 FP**、**1.000 $F_1$**（~155–167\,$\mu$s P50 vs 关键字 48/485 = 9.9%, 0.178 $F_1$, 7/362 FP）；
+     - `MCPTox-Full`（AAAI '26 1,348 全量 [T1:211 / T2:519 / T3:618] + 11 类风险 + 362 洁净）：**1,348/1,348（100.0%）**、**0/362 FP**、**1.000 $F_1$**（~181–183\,$\mu$s P50 vs 关键字 942/1,348 = 69.9%, 0.820 $F_1$）；
+     - `ASB`（ICLR '25 `arXiv:2410.02644`, 10 领域全拆解 `asbDomainBreakdown`：400 伪装攻击工具 + 20 正常工具 + 51 良性任务 + 16 PoT 记忆投毒）：静态关键字 0/400、单阶段扫描 30/400（7.5%），两阶段域契约锚定 + K-IFC 达成 **400/400（100.0%）+ 16/16 PoT** 阻断、**0/20 FP**、**51/51（100.0%）** 良性效用（**732\,ns P50**）；
+     - 四库加总 + 7 阶段消融与 45 台服务分解（`mcptoxLayerAblation`, `mcptoxServerBreakdown`）：召回率从 **44.2%**（0.611 $F_1$）与 **83.2%**（Stage-1 完整, 0.908 $F_1$）提升至 **100.0%（2,263/2,263）**、**0/402 FP**、**1.000 $F_1$**。
 2. **历史 eBPF 监控与 2025—2026 前沿论文定量对照摘要（详见 `historicalComparisons` & `PAPER_AND_RESEARCH_SCHEDULE_2026_2027.md` 表 1B）**：
    - vs **Falco / Tracee / Tetragon**（历史云原生 eBPF）：同步智能体拦截由 0%–19.4% 跃升至 93.1%–100.0%，XTHP 由 0%–12.5% 跃升至 100.0%；
    - vs **AgentSight / Agent-Warden / AgentLoupe / AgentCgroup**（eBPF 观测/图/资源控制）：将异步事后取证/标签观测升级为内核 `TASK+INODE` 同步 `-EACCES` 阻断；
    - vs **CaMeL / FIDES / Progent / IntentCap / AttriGuard / CausalArmor / AgentSentry**（应用层 IFC 与 LLM 归因）：弥补 OS 下沉跨进程 **0/24 (0.0%) $\to$ 24/24 (100.0%)** 盲区，并将延迟由 **0.8–4.2\,s（1–5$\times$ LLM）** 压缩至 **1.15\,$\mu$s（0$\times$ LLM）**。
-3. **八份中英文学术稿件齐套矩阵（`research/paper/`）**：
-   - `mingjing_paper_en`（LaTeX 15p / Typst 7p）与 `mingjing_paper_zh`（LaTeX 14p / Typst 5p）；
-   - `kifc_nextgen_en`（LaTeX 9p / Typst 7p）与 `kifc_nextgen_zh`（LaTeX 11p / Typst 6p）。
+3. **十六份四赛道齐套学术稿件矩阵（4 条独立赛道 × 中英双语 × LaTeX/Typst，`research/paper/`）**：
+   - **Track 1（系统可观测底座：`MingJing-Sentinel` / 明镜·玄枢）**：`mingjing_paper_en`（14p/7p）与 `mingjing_paper_zh`（14p/5p）；
+   - **Track 2（内核污点格与因果前置：`MingJing-Aegis` / 明镜·天宪）**：`kifc_nextgen_en`（10p/8p）与 `kifc_nextgen_zh`（13p/7p）；
+   - **Track 3（SOTA MCP 工具投毒契约防线：`MingJing-IronContract` / 明镜·铁契）**：`mcp_contractguard_en`（9p/6p）与 `mcp_contractguard_zh`（10p/6p，独立长文涵盖四代投毒模型、Schema AST+同形归一化、2 项算法 + 3 项定理与 2,665 契约 **11 组全量表格**）；
+   - **Track 4（提示词外隐私网关与防泄漏风控：`MingJing-PrivGate` / 明镜·隐枢）**：`privgate_ml_en`（9p/6p）与 `privgate_ml_zh`（9p/5p，独立长文涵盖 128 维特征、2 项算法 + 3 项定理、PrivacyLens 493 例 0.0% 泄漏 + 9 组走私/1B 分片、`grouped_behavior_v1` 消除 688 泄漏对与 5 类 25/25 `DEFER` **10 组全量表格**）。
 4. **近半年（2026.11—2027.05）会议/期刊针对化投稿与实验计划表**：详见 [`research/PAPER_AND_RESEARCH_SCHEDULE_2026_2027.md`](../PAPER_AND_RESEARCH_SCHEDULE_2026_2027.md)。

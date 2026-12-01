@@ -6,6 +6,7 @@ on:
     paths:
       - 'backend/internal/agentifc/**'
       - 'backend/internal/agentboundary/**'
+      - 'research/datasets/**'
       - 'research/paper/**'
       - 'scripts/verify-papers-and-kifc.sh'
       - '.github/workflows/paper-typst-kifc-ci.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'backend/internal/agentifc/**'
       - 'backend/internal/agentboundary/**'
+      - 'research/datasets/**'
       - 'research/paper/**'
       - 'scripts/verify-papers-and-kifc.sh'
       - '.github/workflows/paper-typst-kifc-ci.yml'
@@ -89,7 +91,7 @@ jobs:
           typst --version
       - name: Run full K-IFC benchmark + LaTeX vs Typst comparative audit
         run: bash scripts/verify-papers-and-kifc.sh
-      - name: Upload all 8 PDFs and comparison reports
+      - name: Upload all 16 PDFs and comparison reports
         uses: actions/upload-artifact@v4
         with:
           name: papers-latex-vs-typst-and-kifc-report

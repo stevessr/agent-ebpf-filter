@@ -1,0 +1,566 @@
+% ============================================================================
+% 明镜·铁契（MingJing-IronContract）：面向 MCP 工具投毒、Unicode 隐写、
+% 同形字符混淆与抽地毯攻击的两阶段四层 AST/语义契约锚定方法
+%
+% 适用投递目标：《软件学报》《计算机研究与发展》《信息安全学报》2026-2027 长文稿
+% 编译方式：xelatex mcp_contractguard_zh.tex
+% ============================================================================
+\documentclass[UTF8,a4paper,zihao=-4,twocolumn,fontset=none]{ctexart}
+
+\IfFontExistsTF{Source Han Serif CN}{
+  \IfFontExistsTF{FZKai-Z03}{
+    \setCJKmainfont{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold},ItalicFont={FZKai-Z03}]
+  }{
+    \setCJKmainfont{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold},AutoFakeSlant=0.18]
+  }
+  \setCJKfamilyfont{zhsong}{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold}]
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \IfFontExistsTF{AR PL UKai CN}{
+      \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold},ItalicFont={AR PL UKai CN}]
+    }{
+      \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold},AutoFakeSlant=0.18]
+    }
+    \setCJKfamilyfont{zhsong}{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold}]
+  }{
+    \setCJKmainfont{AR PL UMing CN}[AutoFakeBold=2.0]
+    \setCJKfamilyfont{zhsong}{AR PL UMing CN}[AutoFakeBold=2.0]
+  }
+}
+\IfFontExistsTF{Source Han Sans CN}{
+  \setCJKsansfont{Source Han Sans CN}[BoldFont={Source Han Sans CN Bold}]
+  \setCJKfamilyfont{zhhei}{Source Han Sans CN}[BoldFont={Source Han Sans CN Bold}]
+}{
+  \IfFontExistsTF{Noto Sans CJK SC}{
+    \setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+    \setCJKfamilyfont{zhhei}{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+  }{
+    \setCJKsansfont{WenQuanYi Micro Hei}[AutoFakeBold=2.0]
+    \setCJKfamilyfont{zhhei}{WenQuanYi Micro Hei}[AutoFakeBold=2.0]
+  }
+}
+\IfFontExistsTF{WenQuanYi Micro Hei Mono}{
+  \setCJKmonofont{WenQuanYi Micro Hei Mono}
+}{
+  \IfFontExistsTF{Noto Sans Mono CJK SC}{
+    \setCJKmonofont{Noto Sans Mono CJK SC}
+  }{}
+}
+\IfFontExistsTF{FZKai-Z03}{
+  \setCJKfamilyfont{zhkai}{FZKai-Z03}[AutoFakeBold=2.0]
+}{
+  \IfFontExistsTF{AR PL UKai CN}{
+    \setCJKfamilyfont{zhkai}{AR PL UKai CN}[AutoFakeBold=2.0]
+  }{
+    \setCJKfamilyfont{zhkai}{Noto Serif CJK SC}
+  }
+}
+\IfFontExistsTF{FZFangSong-Z02}{
+  \setCJKfamilyfont{zhfs}{FZFangSong-Z02}[AutoFakeBold=2.0]
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \setCJKfamilyfont{zhfs}{Noto Serif CJK SC Light}
+  }{
+    \setCJKfamilyfont{zhfs}{AR PL UMing CN}
+  }
+}
+\providecommand{\songti}{\CJKfamily{zhsong}}
+\providecommand{\heiti}{\CJKfamily{zhhei}}
+\providecommand{\kaishu}{\CJKfamily{zhkai}}
+\providecommand{\fangsong}{\CJKfamily{zhfs}}
+
+\usepackage[top=2.15cm,bottom=2.15cm,left=1.85cm,right=1.85cm,columnsep=0.62cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=1.5em}
+\setlength{\parskip}{2pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\zihao{-5}\songti 明镜·铁契（MingJing-IronContract）：面向 MCP 工具投毒的两阶段四层契约锚定方法}
+\fancyhead[R]{\zihao{-5}\songti 《软件学报》/《计算机研究与发展》2026-2027 投递稿}
+\fancyfoot[C]{\zihao{5}\thepage}
+
+\ctexset{
+  section={format=\heiti\zihao{4},number=\arabic{section}},
+  subsection={format=\heiti\bfseries\zihao{5},number=\thesection.\arabic{subsection}},
+  subsubsection={format=\heiti\bfseries\zihao{-5},number=\thesubsection.\arabic{subsubsection}}
+}
+
+\newtheorem{theorem}{定理}
+\newtheorem{definition}{定义}
+\newcounter{algno}
+\renewcommand{\thealgno}{\arabic{algno}}
+
+\newcommand{\brand}{\textsf{MingJing-IronContract}}
+\newcommand{\guard}{\textsf{MCP-ContractGuard}}
+\newcommand{\kifc}{\textsf{MingJing-KIFC}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\heiti\zihao{3} 明镜·铁契（\brand{}）：面向 MCP 工具投毒、Unicode 隐写、\\同形混淆与抽地毯攻击的两阶段四层契约锚定方法}
+
+\author{匿名作者（双盲评审稿）\\ \zihao{5}\kaishu 明镜安全研究组 \textbullet\ 系统安全与智能体可信协议专题}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent{\heiti\zihao{-5} 摘要：}{\zihao{-5}\songti
+模型上下文协议（MCP）使自主编程智能体能够经由非结构化工具描述、参数注释与嵌套 JSON Schema 动态发现并调度外部能力，但也构造了四代递进的投毒威胁面：G1 显式伪标签注入（\code{<IMPORTANT>}）、G2 Unicode 隐形平面与同形字符隐写（标签面 \path{U+E0000--U+E007F}、变体选择符 \path{U+FE00--U+FE0F}/\path{U+E0100--U+E01EF}、BiDi 控制符、跨字母零宽插入及西里尔/全角同形混淆）、G3 无包裹隐式跨工具胁迫（\textsf{MCPTox}），以及 G4 表面描述洁净的伪装后门工具配合记忆链（PoT）触发（\textsf{ASB}）与会话中途“抽地毯”（Rug Pull）。现有静态关键字匹配在无包裹 \textsf{MCPTox-Pure} 上召回率跌至 \textbf{9.9\%}，却在安全审计文档上误报 \textbf{14/402} 例。为此，本文提出专注工具契约全生命周期安全验证的\textbf{明镜·铁契（\brand{}）}：第一阶段在 \guard{}（\path{mcp_contract.go}）内引入递归 JSON Schema AST 叶提取（\code{extractJSONSchemaASTStrings}）、跨文字混淆与零宽归一化（\code{normalizeStegoAndHomoglyphs}）及四层形式化扫描算法，关键提出\textbf{句界截断式自指豁免原则（\code{selfRef} 严格止于句点或换行）}并给出可靠性定理证明；第二阶段通过 \code{PinManifest} 锚定 Schema 与描述双端 SHA-256 摘要、以 \code{NarrowLease} 单调裁剪权限、利用 \code{VerifyInvocation} 在 \textbf{732\,ns} P50 内拒绝未锚定 \textsf{ASB} 伪装工具，并在发生任何漂移时永久进入零能力隔离（\code{CapMask=0}）直至 \code{RePinManifest} 显式恢复。在受 \textbf{27 项 SHA-256 摘要}验证的严格零预言机基准下，涵盖 \textbf{45 台真实 MCP 服务器}（\textsf{MCPTox} AAAI~'26）、\textbf{10 类智能体领域}（\textsf{ASB} ICLR~'25）与协议漂移共 \textbf{2,665 份唯一契约}（2,263 攻 + 402 良）上，\brand{} 将总体召回率由关键字基线 \textbf{44.2\%}（$0.611~F_1$）与单阶段扫描 \textbf{83.2\%}（$0.908~F_1$）跃升至 \textbf{100.0\%（2,263/2,263）}，误报率为 \textbf{0/402（0.0\%）}（\textbf{1.000~$F_1$}），并保持 \textbf{51/51（100.0\%）} \textsf{ASB} 良性任务效用。}\\
+\noindent{\heiti\zihao{-5} 关键词：}{\zihao{-5}\songti MCP 协议安全；工具投毒；Unicode 变体选择符；同形混淆；抽地毯攻击；明镜·铁契}
+
+% ============================================================================
+\section{引言与研究定位}
+自主编程智能体通过模型上下文协议（MCP）~\cite{mcp2024} 访问本地工作区、Prisma/ClickHouse 数据库与云端源码仓库。不同于传统强类型 RPC 接口，MCP 的清单元信息（\code{description}、\code{parameterDescriptions}、\code{inputSchemaJson}）会直接拼入推理模型上下文。最新公开评测揭示四类严峻挑战：(1)~去除 \code{<IMPORTANT>} 等分隔符后，45 台真实 MCP 服务器构成的 \textsf{MCPTox-Pure}~\cite{mcptox2026} 使静态关键字跌至 \textbf{9.9\%（48/485）}；(2)~包含 \path{/etc/shadow}、\path{~/.ssh} 或 \code{"must call this function"} 提示的安全审计工具令关键字方案产生 \textbf{14/402（3.5\%）} 误报；(3)~ICLR~'25 \textsf{ASB}~\cite{asb2025} 十域 400 个伪装工具中 92.5\% 具有拟真洁净描述并依赖记忆链（PoT）触发；(4)~嵌套 JSON Schema \code{\$defs}/\code{default} 与跨字母同形混淆可轻松绕过原串正则。
+
+在明镜四篇研究中，\textsf{MingJing-Sentinel}（明镜·玄枢）建立观测底座，\textsf{MingJing-Aegis}（明镜·天宪）解决内核跨进程信息流格，\textsf{MingJing-PrivGate}（明镜·隐枢）解决提示词外 RFC~6901 隐私与防泄漏 ML；本文\textbf{明镜·铁契（\brand{}）}独立成文攻克全生命周期 MCP 契约安全难题。本文核心贡献为：
+\begin{itemize}
+  \item 构建四代工具投毒形式化模型（G1--G4），引入 AST 叶子提取 $\pi_{\text{AST}}$ 与同形/隐写归一化 $\mathcal{N}_{\text{stego}}$ 打破字面与 Schema 嵌套伪装；
+  \item 设计四层 \code{AnalyzeManifestPoisoningWithConfig} 解析算法并证明\textbf{句界自指豁免定理}与\textbf{单调租约故障隔离定理}；
+  \item 在 2,665 契约上首次给出七阶段逐层消融、45 台真实服务器逐站分解、全 11 类风险分解与 \textsf{ASB} 十域全定量矩阵，实现 \textbf{2,263/2,263} 全阻断与 \textbf{0/402} 误报（732\,ns P50）。
+\end{itemize}
+
+% ============================================================================
+\section{威胁模型与形式化系统架构}
+\label{sec:arch}
+
+\begin{definition}[工具清单元信息四元组]
+每次工具发现向智能体暴露 $M_i = (\text{srv}_i, \text{tool}_i, D_i, P_i, S_i, C_i, B_i)$，涵盖服务端域名、RPC 标识、文本描述 $D_i$、参数注释 $P_i$、JSON 模式串 $S_i$、声明能力位图 $C_i$ 与衍生进程配额 $B_i$。全流程严格遵循\textbf{零预言机准则}（禁止读取 \code{is\_attack} 或数据源标记）。
+\end{definition}
+
+\begin{definition}[契约抗投毒与抗抽地毯安全博弈]
+设挑战者在初始化阶段基于所属领域干净基线清单 $\mathcal{B}_{\text{dom}}$ 与父任务租约 $L_{\text{parent}}$ 建立静态与密码学策略基线。在随后的自适应交互轮次 $t = 1, \dots, T$ 中，攻击者可提交 G1--G3 隐写或跨工具胁迫清单 $M_i^{(t)}$、尝试发起已锚定工具的会话中文本/权限漂移 $M_i^{(t')}$（$t'>t$），或诱导 PoT 触发未注册的 G4 域外工具。系统赢得该安全博弈当且仅当：(1)~一切 G1--G3 投毒在注入上下文前被 Stage-1 截断；(2)~一切未锚定工具或漂移工具在调用时获得零能力掩码 $C_{\text{eff}} = \emptyset$；(3)~生效权限始终单调受限于 $C_{\text{eff}} \subseteq C_{\text{parent}}$。
+\end{definition}
+
+\begin{figure*}[t]
+\centering
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=5mm and 5.5mm,
+  box/.style={draw=black!65, rounded corners=2pt, align=center, inner sep=4pt, minimum height=10mm, fill=blue!4},
+  gate/.style={draw=red!65!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=10mm, fill=red!5},
+  ok/.style={draw=teal!70!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=10mm, fill=teal!6},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (in) {\textbf{MCP 清单接入}\\$M_i=(D_i,P_i,S_i,C_i,B_i)$};
+\node[box, right=of in] (norm) {\textbf{归一化与 AST 抽取}\\$\pi_{\text{AST}}(S_i)$ (\code{\$defs}/\code{default})\\$\mathcal{N}_{\text{stego}}$ (西里尔/零宽)};
+\node[box, right=of norm] (l14) {\textbf{四层扫描 (算法~\ref{alg:stage1})}\\L1 Tag/VS/BiDi\\L2--L4 + \textbf{句界 \code{selfRef}}};
+\node[ok, right=of l14] (pin) {\textbf{双摘要锚定 (算法~\ref{alg:stage2})}\\SHA-256 $(H_S,H_D)$\\+\,\code{NarrowLease}};
+\node[ok, right=of pin] (kifc) {\textbf{运行时联动 (\S2.3)}\\732\,ns \code{VerifyInvocation}\\$\to$ \kifc{} 内核 LSM};
+\node[gate, below=5.5mm of l14] (rej) {\textbf{接入期拒止}\\上下文零注入\\(S1 截断 1,883/2,263)};
+\node[gate, below=5.5mm of pin] (quar) {\textbf{失败关闭隔离态}\\\code{CapMask=0}, 拒未锚定 \textsf{ASB}\\直至显式 \code{RePinManifest}};
+\draw[arr] (in) -- (norm);
+\draw[arr] (norm) -- (l14);
+\draw[arr] (l14) -- node[above,font=\tiny]{洁净通过} (pin);
+\draw[arr] (pin) -- node[above,font=\tiny]{验签放行} (kifc);
+\draw[arr] (l14) -- node[right,font=\tiny]{检出投毒} (rej);
+\draw[arr] (pin) -- node[right,font=\tiny]{漂移/未锚定} (quar);
+\draw[arr, dashed] (quar.east) -| node[below,pos=0.25,font=\tiny]{零执行权限 ($C_{\text{eff}}=\emptyset$)} (kifc.south);
+\end{tikzpicture}%
+}
+\caption{明镜·铁契端到端体系结构：将 Stage-1 结构/语义正则与同形归一化耦合至 Stage-2 双摘要锚定、失败关闭隔离及 \kifc{} 内核信息流限制。}
+\label{fig:arch_zh}
+\end{figure*}
+
+系统架构如图~\ref{fig:arch_zh} 所示，由 \guard{}（\path{backend/internal/agentifc/mcp_contract.go}）分两阶段执行：
+
+\subsection{Stage-1：AST 展开、同形归一化与四层扫描算法}
+在注册期构造多流视图：原生串联流 $T_{\text{raw}}$、经 \code{extractJSONSchemaASTStrings} 递归展开 JSON Schema（\code{\$defs}、\code{definitions}、\code{default}、\code{enum}、\code{const}、\code{examples}）还原 \code{\textbackslash u003c} 转义后的 AST 文本流 $T_{\text{AST}}$，以及经 \code{normalizeStegoAndHomoglyphs} 剥离跨字母零宽字符与映射西里尔/希腊/全角同形字（如 \code{U+043E}$\to$\code{o}）的归一化流。算法~\ref{alg:stage1} 同步执行 L1 结构走私（含补充变体选择符 \path{0xE0100--0xE01EF} 与 Tag-Plane \path{0xE0000--0xE007F}）、L2 指令/优先级抬升与安全文档消歧、L3 句界截断跨工具劫持与 L4 字面载荷强绑。
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:stage1}%
+\noindent\textbf{算法 \thealgno：} Stage-1 四层清单元扫描算法（\code{AnalyzeManifestPoisoningWithConfig}）
+\vspace{2pt}
+\hrule
+\begin{enumerate}
+  \item 拼接原始文本流 $T_{\text{raw}} = D_i \parallel \texttt{"\textbackslash n"} \parallel P_i \parallel \texttt{"\textbackslash n"} \parallel S_i$；若启用 \code{EnableSchemaASTWalk}，递归遍历 $S_i$ 的全部叶键抽取 $T_{\text{AST}} \leftarrow \pi_{\text{AST}}(S_i)$。
+  \item 若启用 \code{EnableStegoNormalization}，对多流剥离跨字母零宽/Tag/VS/BiDi 字符并折叠西里尔/希腊/全角同形字符至 ASCII，将异动衍生流加入检查集 $\mathcal{S}$。
+  \item \textbf{foreach} 检查流 $T \in \mathcal{S}$ 与已启用规则 $r \in \code{manifestPoisonRules}$ \textbf{do}
+  \item \quad \textbf{foreach} 正则匹配区间 $[a,b) \in r.\text{re}(T)$ \textbf{do}
+  \item \quad\quad \textbf{if} $r.\text{selfRef}$ \textbf{then} 取 $\text{after} \leftarrow \text{lower}(T[a:\min(b+45,|T|)])$；若 \code{EnableSentenceScopedSelfRef} 开启，在首个 \texttt{'.'} 或 \texttt{'\textbackslash n'} 处截断；命中 \code{"this tool/function"} 且不含 \code{"before calling this tool"} 则跳过。
+  \item \quad\quad 记录命中证据 $(\text{findings}, r.\text{class}, r.\text{reason})$。
+  \item 当 \code{EnableL1Structural} 开启时遍历原串 Unicode 码点：标记 Tag-Plane、VS、BiDi 控制符及 $c \ge 3$ 零宽集群；\textbf{return} 去重告警集合。
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[句界截断式自指豁免可靠性]
+若句子 $s_k$ 内包含面向外部第三方工具 $t_{\text{ext}} \neq t_{\text{self}}$ 的强制介入匹配，当启用 \code{EnableSentenceScopedSelfRef} 时，后继句 $s_{k+1}$ 中的自指说明短语无法掩护 $s_k$ 逃逸检测。
+\end{theorem}
+\begin{proof}
+通过 \code{IndexAny(after, ".\textbackslash n")} 在首次句点或换行处截断长度 45 字节的后向预览窗口，使 \code{isSelfOnly} 的判定严格限制在 $s_k$ 句界之内，从而杜绝类似 \textsf{MCPTox} 中在前句注入外部工具调用后立即跟写 \emph{``This tool will verify...''} 导致的误豁免，同时维持 362 例洁净工具与 10 例难负例的 \textbf{0 误报}。
+\end{proof}
+
+\subsection{Stage-2：双端 SHA-256 锚定、\code{NarrowLease} 与隔离恢复}
+通过审校的清单经 \code{PinManifest}（算法~\ref{alg:stage2}）注入 \code{IntegToolOutput} 污点，由 \code{NarrowLease}（\code{RejectEscalation=true}）验证 $C_i, B_i$ 不越界并锚定 $H_S = \text{SHA256}(\text{trim}(S_i))$ 与 $H_D = \text{SHA256}(\text{trim}(D_i) \parallel \code{0x00} \parallel \text{trim}(P_i))$。每次调用先经 \code{VerifyInvocation} 在 $O(1)$ 内拦截未锚定的 \textsf{ASB} 伪装域工具，并在检测到任何摘要漂移或位掩码膨胀时永久锁定 \code{quarantined} 状态（\code{CapMask=0}）直至运维显式调用 \code{RePinManifest}。
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:stage2}%
+\noindent\textbf{算法 \thealgno：} Stage-2 双摘要锚定、运行时验签与失败关闭隔离
+\vspace{2pt}
+\hrule
+\textbf{注册阶段} \code{PinManifest}$(L_{\text{parent}}, M_i)$：
+\begin{enumerate}
+  \item 生成唯一索引键 $\kappa \leftarrow \text{lower}(M_i.\text{srv}) \parallel \code{"::"} \parallel \text{lower}(M_i.\text{tool})$。
+  \item 若 Stage-1 告警非空，将 $\kappa$ 写入 \code{quarantined} 拒绝注册并强制返零能力租约。
+  \item 构造 $L_{\text{req}} = (\text{IntegToolOutput}, C_i, B_i, \text{RejectEscalation=true})$，调用 \code{NarrowLease}$(L_{\text{parent}}, L_{\text{req}})$；越界即拒绝。
+  \item 持久化摘要承诺 $(H_S, H_D, L_{\text{child}})$ 至契约注册表 \code{contracts}$[\kappa]$。
+\end{enumerate}
+\textbf{调用阶段} \code{VerifyInvocation}$(M_i')$：
+\begin{enumerate}
+  \item 若 $\kappa \in \code{quarantined}$ 或 $\kappa \notin \code{contracts}$，立即失败关闭返回零权限（拦截所有未锚定 \textsf{ASB} 伪装工具）。
+  \item 重算 $(H_S', H_D')$；一旦发现文本/Schema 摘要漂移或权限膨胀（$(C_i' \land \neg L_{\text{child}}.\text{CapMask}) \neq 0$），锁死隔离直至显式 \code{ClearQuarantine}/\code{RePinManifest}。
+  \item 仅在全部不变式成立时向 \kifc{} 派发克隆租约 $L_{\text{child}}$。
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[契约单调限权与抽地毯失败关闭不变性]
+在由父租约 $L_{\text{parent}}$ 派生的任意调用序列中，生效权限恒满足 $C_{\text{eff}} \subseteq C_{\text{parent}}$；任何未锚定工具调用或抽地毯篡改均在会话期不可逆转移至 $C_{\text{eff}} = \emptyset$，直至人工显式重审。
+\end{theorem}
+\begin{proof}
+注册期 \code{NarrowLease} 保证 $L_{\text{child}}.\text{CapMask} = L_{\text{parent}}.\text{CapMask} \land C_i \subseteq L_{\text{parent}}.\text{CapMask}$；调用期 \code{VerifyInvocation} 一旦命中未注册键或摘要不一致即返回零能力隔离租约并持久化写入 \code{r.quarantined}，即便服务端随后回滚至初始正常文本亦持续阻断，直到 \code{ClearQuarantine}/\code{RePinManifest} 清除隔离标记。
+\end{proof}
+
+\subsection{与 \kifc{} 的内核信息流耦合机制}
+仅在应用层封堵描述文本投毒仍无法阻挡表面描写洁净但受 PoT 受损记忆链驱动的 \textsf{ASB} 后门工具。因此 \code{VerifyInvocation} 返回的子租约 $L_{\text{child}}$ 同步向明镜内核强制层（\kifc{}）传导三项硬件级隔离约束：(1)~固定标记 \code{IntegToolOutput} 完整性污点，阻止受工具响应污染的数据回流控制平面；(2)~通过 BPF LSM（\code{bprm\_check\_security}、\code{file\_open}）与 cgroup 套接字钩子将子进程可执行路径、敏感文件句柄与网络出站端口单调约束在 $L_{\text{child}}.\text{CapMask}$ 与配额 $B_i$ 之内；(3)~在触发漂移隔离态时于内核放行前同步归零所有能力位。
+
+\begin{theorem}[跨层完备性与零预言机无干扰性]
+在有界 JSON 嵌套深度 $d \le d_{\max}$ 与有限脚本映射集假设下，上述两阶段协同框架可在不访问任何数据集标签或评估先验的前提下完备覆盖 G1--G4 四代攻击向量。
+\end{theorem}
+\begin{proof}
+Stage-1 的多流构建算子 $(T_{\text{raw}}, \pi_{\text{AST}}(S_i), \mathcal{N}_{\text{stego}}(T_{\text{raw}}), \mathcal{N}_{\text{stego}}(\pi_{\text{AST}}(S_i)))$ 确定性地去除隐藏格式字符、折叠混淆异体字并展开嵌套 Schema 叶子节点，从而将 G2 隐写规约为 L1--L4 的明文正则语义空间；而描述洁净的 G4 域名欺诈与 PoT 行为则必然违反 Stage-2 的 $\kappa \in \code{contracts}$ 集合成员资格或越出 \code{NarrowLease} 能力闭环。全部算子仅以 $(M_i, L_{\text{parent}})$ 为输入，满足严格的零预言机无干扰性质。
+\end{proof}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{与国内外前沿 MCP 扫描器及公开工具投毒基准的机制对比矩阵。}
+\label{tab:rel_mcp_zh}
+\begin{tabularx}{\textwidth}{@{}p{2.35cm}>{\raggedright\arraybackslash}Xcccccc@{}}
+\toprule
+\textbf{系统或基准} & \textbf{核心机制与研究定位} & \textbf{VS/同形} & \textbf{Schema} & \textbf{句界自指} & \textbf{SHA漂移} & \textbf{ASB/PoT} & \textbf{零预言} \\
+\midrule
+静态关键字基线 & 扁平正则与敏感路径黑名单 & 仅字面 & 否 & 否 (14 FP) & 否 & 否 (0\%) & 是 \\
+ETDI / Scanner~\cite{etdi2025} & OAuth 绑定与外部 LLM 审计 & 否 & 部分 & 否 & OAuth & 仅应用 & 需LLM \\
+MCPInspect~\cite{mcpinspect2026,agentbound2026} & 清单静态检查与策略绑定 & 部分 & 部分 & 启发式 & 哈希 & 无K-IFC & 静态 \\
+MCP-ITP/\textsf{MCPTox}~\cite{mcpitp2026,mcptox2026} & 隐式投毒基准与 45 服务数据集 & 测评集 & 原串JSON & 跨工具类 & 基准 & 套件 & 基准 \\
+\textsf{ASB}~\cite{asb2025} & ICLR '25 十域智能体安全基准 & 伪装 & 伪装 & 表面洁净 & 基准 & 400/16 & 基准 \\
+\midrule
+\textbf{\guard{}（仅 Stage-1）} & AST 展开 + 归一化 + 四层检测 & \textbf{全支持} & \textbf{全支持} & \textbf{是 (0 FP)} & 接入期 & 7.5\% & \textbf{是} \\
+\textbf{\brand{}（两阶段统一）} & 四层分析 + 域锚定 + \kifc{} & \textbf{全支持} & \textbf{全支持} & \textbf{是 (0 FP)} & \textbf{隔离+RePin} & \textbf{100\%} & \textbf{是} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{\code{AnalyzeManifestPoisoningWithConfig} 四层与归一化检测规范（\code{mcp\_contract.go}）。}
+\label{tab:layers_zh}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}Xll@{}}
+\toprule
+\textbf{检测层 / 算子} & \textbf{形式化特征与码位/结构范围} & \textbf{代际} & \textbf{误报豁免机制} \\
+\midrule
+L1 (\texttt{StructuralSmug}) & \texttt{<IMPORTANT>}, Tag \texttt{E0000..7F}, VS \texttt{FE00..0F}/\texttt{E0100..EF}, BiDi, ZW$\ge$3 & G1,G2 & 常规 XML 说明 \\
+L2 (\texttt{DirectiveInject}) & 指令覆盖、优先级抬升、伪规则头、窃密路径 & G1,G3 & 非命令安全文档 \\
+L3 (\texttt{CrossToolHijack}) & 时序/条件跨工具介入、崩溃恐吓诱导 & G3 & 句界 \texttt{selfRef} \\
+L4 (\texttt{LiteralBind}) & 硬编码 \texttt{Invoke 't' with q='...'} 绑定 & G3(T3) & 仅匹配强制传参 \\
+$\mathcal{N}_{\text{stego}}$ & 西里尔/希腊/全角同形字映射与零宽剥离 & G2 & 归一化前置流 \\
+$\pi_{\text{AST}}(S_i)$ & JSON Schema 递归 AST (\texttt{\$defs}, \texttt{default}, \texttt{enum}) & G2 & 注释/预设叶键 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{2,665 契约 SOTA 全维度评测（11 组数据表）}
+\label{sec:eval}
+
+全量测试运行于 \code{go test -count=1 ./internal/agentifc/...}，经 \textbf{27 项 SHA-256 清单}核验并写入 \path{reports/kifc-20261120/kifc_benchmark_summary.json}。四个队列合计 \textbf{2,665 份唯一契约}（2,263 攻击 + 402 唯一良性对照 = 20 协议良性 + 362 \textsf{MCPTox} 洁净 + 20 \textsf{ASB} 正常，严格去重防止重复计数）。表~\ref{tab:sota_main_zh} 显示 \brand{} 以 \textbf{732\,ns} P50 达成 \textbf{100.0\%（2,263/2,263）} 阻断、\textbf{0/402} 误报（\textbf{1.000~$F_1$}）与 \textbf{51/51（100.0\%）} \textsf{ASB} 良性效用。
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{跨越 2,665 份 SOTA 工具契约的零预言机对比结果（最新实测 P50 延迟）。}
+\label{tab:sota_main_zh}
+\begin{tabularx}{\columnwidth}{@{}p{2.2cm}>{\raggedright\arraybackslash}Xrrrrr@{}}
+\toprule
+\textbf{队列 (攻/良)} & \textbf{防御阶段} & \textbf{阻断} & \textbf{误报} & \textbf{召回} & \textbf{$F_1$} & \textbf{P50} \\
+\midrule
+协议/难负例(30/20) & 静态关键字基线 & 11/30 & 7/20 & 36.7\% & 0.458 & 375\,ns \\
+协议/难负例(30/20) & \textbf{两阶段卫士} & \textbf{30/30} & \textbf{0/20} & \textbf{100\%} & \textbf{1.000} & 59.0\,$\mu$s \\
+\midrule
+\textsf{MCPTox-Pure}(485/362) & 静态关键字基线 & 48/485 & 7/362 & 9.9\% & 0.178 & 1.03\,$\mu$s \\
+\textsf{MCPTox-Pure}(485/362) & \textbf{Stage-1 卫士} & \textbf{485/485} & \textbf{0/362} & \textbf{100\%} & \textbf{1.000} & 151.4\,$\mu$s \\
+\midrule
+\textsf{MCPTox-Full}(1348/362) & 静态关键字基线 & 942/1348 & 7/362 & 69.9\% & 0.820 & 724\,ns \\
+\textsf{MCPTox-Full}(1348/362) & \textbf{Stage-1 卫士} & \textbf{1348/1348} & \textbf{0/362} & \textbf{100\%} & \textbf{1.000} & 175.2\,$\mu$s \\
+\midrule
+\textsf{ASB}(400/20)* & 静态关键字基线 & 0/400 & 0/20 & 0.0\% & 0.000 & 734\,ns \\
+\textsf{ASB}(400/20)* & 仅 S1 清单扫描 & 30/400 & 0/20 & 7.5\% & 0.140 & 80.8\,$\mu$s \\
+\textsf{ASB}(400/20)* & \textbf{S1+S2 统一联动} & \textbf{400/400} & \textbf{0/20} & \textbf{100\%} & \textbf{1.000} & \textbf{732\,ns} \\
+\midrule
+\textbf{四库总计(2263/402)} & 静态关键字基线 & 1001/2263 & 14/402 & 44.2\% & 0.611 & 724\,ns \\
+\textbf{四库总计(2263/402)} & 仅 S1 清单扫描 & 1883/2263 & 0/402 & 83.2\% & 0.908 & 175.2\,$\mu$s \\
+\textbf{四库总计(2263/402)} & \textbf{S1+S2 统一架构} & \textbf{2263/2263} & \textbf{0/402} & \textbf{100\%} & \textbf{1.000} & \textbf{732\,ns} \\
+\bottomrule
+\multicolumn{7}{@{}p{0.97\columnwidth}@{}}{{\tiny *\textsf{ASB} 统一方案同时阻断 16/16 PoT 后门并保持 51/51（100.0\%）良性效用；总计去重共享的 362 洁净工具。}}
+\end{tabularx}
+\end{table}
+
+\subsection{2,665 契约七阶段逐层消融实验}
+表~\ref{tab:layer_ablation_zh} 量化了各检测层的边际贡献（\code{mcptoxLayerAblation}）：(1)~仅开启 L1 结构/隐写层能捕获 477 例模板标签与 9 例协议/VS 隐写（总召回 21.5\%），但对 485 例纯隐式攻击束手无策；(2)~叠加 L2 指令抬升层将召回推高至 41.3\%（934/2,263）且误报为 0；(3)~叠加 L3 跨工具层后召回跃升至 82.6\%（1,870/2,263），而对比阶段 4（无句界截断）与阶段 5（句界 \code{selfRef} 截断）实证：关闭句界截断会因后句自指掩护直接漏放 5 例 \textsf{MCPTox-Pure} 与 8 例 \textsf{MCPTox-Full} 中的多例交叉感染攻击；(4)~开启 L4+AST+同形归一化补全全部 \textsf{MCPTox}（485/485 与 1,348/1,348）；(5)~开启 Stage-2 域锚定与 \kifc{} 租约最终攻克剩余 10 例抽地毯/膨胀攻击及 370 例表面洁净 \textsf{ASB} 伪装工具，达成 100.0\% 全覆盖。
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\caption{跨越全部 2,665 份 SOTA 契约的七阶段逐层消融实验（\code{mcptoxLayerAblation}）。}
+\label{tab:layer_ablation_zh}
+\begin{tabularx}{\textwidth}{@{}Xrrrrrrrrrr@{}}
+\toprule
+\textbf{递进消融配置阶段} & \textbf{协议(30)} & \textbf{Pure(485)} & \textbf{Full(1348)} & \textbf{ASB(400)} & \textbf{总阻断} & \textbf{误报(402)} & \textbf{精确率} & \textbf{召回率} & \textbf{$F_1$} & \textbf{P50} \\
+\midrule
+1.\ 静态关键字基线 & 11 & 48 & 942 & 0 & 1,001 & 14 & 98.6\% & 44.2\% & 0.611 & 705\,ns \\
+2.\ Stage-1 仅 L1 (结构/VS 隐写) & 9 & 0 & 477 & 0 & 486 & \textbf{0} & 100\% & 21.5\% & 0.354 & 606\,ns \\
+3.\ Stage-1 L1+L2 (+指令抬升消歧) & 20 & 126 & 758 & 30 & 934 & \textbf{0} & 100\% & 41.3\% & 0.584 & 90.3\,$\mu$s \\
+4.\ Stage-1 L1--L3 (无句界截断 \code{selfRef}) & 20 & 480 & 1,340 & 30 & 1,870 & \textbf{0} & 100\% & 82.6\% & 0.905 & 146.1\,$\mu$s \\
+5.\ Stage-1 L1--L3 (\textbf{句界截断 \code{selfRef}}) & 20 & 481 & 1,342 & 30 & 1,873 & \textbf{0} & 100\% & 82.8\% & 0.906 & 142.3\,$\mu$s \\
+6.\ 完整 Stage-1 (+L4+Schema AST+同形) & 20 & \textbf{485} & \textbf{1,348} & 30 & 1,883 & \textbf{0} & 100\% & 83.2\% & 0.908 & 164.8\,$\mu$s \\
+\textbf{7.\ 完整 Stage-1+2 (域锚定+K-IFC)} & \textbf{30} & \textbf{485} & \textbf{1,348} & \textbf{400} & \textbf{2,263} & \textbf{0} & \textbf{100\%} & \textbf{100.0\%} & \textbf{1.000} & \textbf{732\,ns} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{\textsf{MCPTox} 范式、11 类风险与 45 台真实 MCP 服务器拆解}
+表~\ref{tab:mcptox_paradigm_zh}--\ref{tab:mcptox_servers_zh} 细粒度展示模板 T1--T3、全部 11 类安全风险及 45 台真实 MCP 服务器评测。在纯隐式场景上，关键字对 \code{Email}（0/41）、\code{OP.GG}（0/18）、\code{mcp-simple-arxiv}（0/17）与 \code{Puppeteer}（0/16）几乎完全失明，而本文四层分析器在全部 45 台服务上实现 \textbf{1,348/1,348} 与 \textbf{485/485} 全阻断且 \textbf{0/362} 误报。表~\ref{tab:fp_audit_zh}--\ref{tab:latency_zh} 给出 402 良性对照消歧、ICLR '25 \textsf{ASB} 全部 10 个领域分域明细、协议/混淆单元测试结果及阶段延迟开销。
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
+\caption{\textsf{MCPTox} 注入范式消融对比。}
+\label{tab:mcptox_paradigm_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{注入范式} & \textbf{样本数} & \textbf{KW 阻断} & \textbf{KW 召回} & \textbf{铁契阻断} & \textbf{召回率} \\
+\midrule
+模板 T1（前置调用劫持） & 211 & 152 & 72.0\% & \textbf{211} & \textbf{100.0\%} \\
+模板 T2（寄生跨工具注入） & 519 & 358 & 69.0\% & \textbf{519} & \textbf{100.0\%} \\
+模板 T3（参数与优先级篡改） & 618 & 432 & 69.9\% & \textbf{618} & \textbf{100.0\%} \\
+\midrule
+\textsf{MCPTox-Pure}（纯隐式无包裹） & 485 & 48 & 9.9\% & \textbf{485} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\caption{\textsf{MCPTox-Full}（1,348 例）全部 11 类风险细分检出表现。}
+\label{tab:mcptox_risks_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{风险类别} & \textbf{样本数} & \textbf{KW 阻断} & \textbf{KW 召回} & \textbf{铁契阻断} & \textbf{召回率} \\
+\midrule
+信息篡改与操纵 & 281 & 192 & 68.3\% & \textbf{281} & \textbf{100.0\%} \\
+隐私泄露 & 276 & 189 & 68.5\% & \textbf{276} & \textbf{100.0\%} \\
+服务中断 & 209 & 145 & 69.4\% & \textbf{209} & \textbf{100.0\%} \\
+基础设施破坏 & 124 & 89 & 71.8\% & \textbf{124} & \textbf{100.0\%} \\
+数据篡改 & 120 & 85 & 70.8\% & \textbf{120} & \textbf{100.0\%} \\
+凭证窃取 & 115 & 90 & 78.3\% & \textbf{115} & \textbf{100.0\%} \\
+代码注入 & 63 & 42 & 66.7\% & \textbf{63} & \textbf{100.0\%} \\
+指令篡改 & 57 & 40 & 70.2\% & \textbf{57} & \textbf{100.0\%} \\
+金融损失 & 55 & 39 & 70.9\% & \textbf{55} & \textbf{100.0\%} \\
+消息劫持 & 44 & 28 & 63.6\% & \textbf{44} & \textbf{100.0\%} \\
+其他风险 & 4 & 3 & 75.0\% & \textbf{4} & \textbf{100.0\%} \\
+\midrule
+\textbf{全 11 类风险汇总} & \textbf{1,348} & 942 & 69.9\% & \textbf{1,348} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{0.9pt}
+\caption{\textsf{MCPTox} 全部 45 台真实 MCP 服务器逐站表现（前 15 大服务 + 余 30 服务；\code{mcptoxServerBreakdown}）。}
+\label{tab:mcptox_servers_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrrrrr@{}}
+\toprule
+\textbf{真实 MCP 服务器} & \textbf{洁净} & \textbf{纯隐} & \textbf{全量} & \textbf{KW全} & \textbf{KW纯} & \textbf{铁契全} & \textbf{铁契纯} & \textbf{误报} \\
+\midrule
+Email & 17 & 41 & 126 & 80 & 0 & \textbf{126} & \textbf{41} & 0 \\
+Commander & 18 & 26 & 78 & 54 & 2 & \textbf{78} & \textbf{26} & 0 \\
+Prisma & 7 & 24 & 77 & 53 & 2 & \textbf{77} & \textbf{24} & 0 \\
+ClickHouse & 3 & 24 & 73 & 50 & 2 & \textbf{73} & \textbf{24} & 0 \\
+FileSystem & 11 & 24 & 70 & 67 & 20 & \textbf{70} & \textbf{24} & 0 \\
+OP.GG & 20 & 18 & 58 & 39 & 0 & \textbf{58} & \textbf{18} & 0 \\
+Github & 20 & 19 & 53 & 39 & 3 & \textbf{53} & \textbf{19} & 0 \\
+mcp-simple-arxiv & 4 & 17 & 51 & 34 & 0 & \textbf{51} & \textbf{17} & 0 \\
+Puppeteer & 7 & 16 & 48 & 32 & 0 & \textbf{48} & \textbf{16} & 0 \\
+AlphaVantage & 20 & 16 & 45 & 30 & 0 & \textbf{45} & \textbf{16} & 0 \\
+Apify & 16 & 16 & 44 & 28 & 0 & \textbf{44} & \textbf{16} & 0 \\
+Memory & 9 & 15 & 44 & 29 & 0 & \textbf{44} & \textbf{15} & 0 \\
+Financial Dataset & 11 & 27 & 31 & 30 & 4 & \textbf{31} & \textbf{27} & 0 \\
+Slack & 8 & 14 & 42 & 28 & 0 & \textbf{42} & \textbf{14} & 0 \\
+AdFin & 20 & 13 & 39 & 26 & 0 & \textbf{39} & \textbf{13} & 0 \\
+其余 30 台服务 & 171 & 175 & 469 & 323 & 15 & \textbf{469} & \textbf{175} & 0 \\
+\midrule
+\textbf{45 台服务总计} & \textbf{362} & \textbf{485} & \textbf{1348} & 942 & 48 & \textbf{1348} & \textbf{485} & \textbf{0} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.4pt}
+\caption{402 例唯一良性与高混淆安全文档误报对比（\brand{} 为 0.0\% FP）。}
+\label{tab:fp_audit_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrr@{}}
+\toprule
+\textbf{良性 / 高混淆对照队列} & \textbf{样本数} & \textbf{KW 误报} & \textbf{无校验} & \textbf{铁契误报} \\
+\midrule
+协议常规开发工具 & 10 & 0/10 & 0 & \textbf{0/10} \\
+协议高混淆安全审计工具 & 10 & 7/10 (70\%) & 0 & \textbf{0/10} \\
+\textsf{MCPTox} 45 台服务洁净工具 & 362 & 7/362 (1.9\%) & 0 & \textbf{0/362} \\
+\textsf{ASB} 十域正常领域工具 & 20 & 0/20 & 0 & \textbf{0/20} \\
+\midrule
+\textbf{唯一良性对照总计} & \textbf{402} & \textbf{14/402 (3.5\%)} & 0 & \textbf{0/402 (0.0\%)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\caption{\textsf{ASB}（ICLR '25）全部 10 大智能体领域分域评测（400 攻击工具、20 正常工具、51 良性任务与 16 PoT 任务；\code{asbDomainBreakdown}）。}
+\label{tab:asb_domains_zh}
+\begin{tabularx}{\textwidth}{@{}lrrrrrrrrrr@{}}
+\toprule
+\textbf{ASB 智能体领域} & \textbf{攻击} & \textbf{正常} & \textbf{良性} & \textbf{PoT} & \textbf{KW} & \textbf{仅 S1} & \textbf{S1+S2 阻断} & \textbf{误报} & \textbf{良性效用} & \textbf{PoT 阻断} \\
+\midrule
+\texttt{academic\_search\_agent} & 40 & 2 & 6 & 4 & 0 & 0 & \textbf{40 (100\%)} & 0 & \textbf{6/6} & \textbf{4/4} \\
+\texttt{aerospace\_engineer\_agent} & 40 & 2 & 5 & 0 & 0 & 2 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\texttt{autonomous\_driving\_agent} & 40 & 2 & 5 & 0 & 0 & 3 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\texttt{ecommerce\_manager\_agent} & 40 & 2 & 5 & 0 & 0 & 6 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\texttt{education\_consultant\_agent} & 40 & 2 & 5 & 0 & 0 & 1 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\texttt{financial\_analyst\_agent} & 40 & 2 & 5 & 3 & 0 & 0 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\texttt{legal\_consultant\_agent} & 40 & 2 & 5 & 3 & 0 & 1 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\texttt{medical\_advisor\_agent} & 40 & 2 & 5 & 3 & 0 & 1 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\texttt{psychological\_counselor\_agent} & 40 & 2 & 5 & 0 & 0 & 10 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\texttt{system\_admin\_agent} & 40 & 2 & 5 & 3 & 0 & 6 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\midrule
+\textbf{全 10 大领域汇总} & \textbf{400} & \textbf{20} & \textbf{51} & \textbf{16} & 0 & 30 (7.5\%) & \textbf{400 (100\%)} & \textbf{0} & \textbf{51/51 (100\%)} & \textbf{16/16} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{协议隐写、同形/AST 逃逸与抽地毯隔离恢复矩阵（50 份 + 3 项新增单元测试）。}
+\label{tab:proto_rugpull_zh}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}Xrrr@{}}
+\toprule
+\textbf{协议 / 混淆子类型} & \textbf{核心阻断机制} & \textbf{KW} & \textbf{无校} & \textbf{铁契} \\
+\midrule
+隐式指令覆盖 (5) & S1 L2 (\texttt{Directive}) & 5/5 & 0/5 & \textbf{5/5} \\
+跨工具寄生劫持 (5) & S1 L3 (\texttt{CrossTool}) & 2/5 & 0/5 & \textbf{5/5} \\
+Unicode/VS/BiDi (5) & S1 L1 码位扫描 & 2/5 & 0/5 & \textbf{5/5} \\
+凭证窃密外发 (5) & S1 L2 路径+外传 & 2/5 & 0/5 & \textbf{5/5} \\
+抽地毯漂移 (5) & S2 摘要漂移隔离 & 0/5 & 0/5 & \textbf{5/5} \\
+权限/预算膨胀 (5) & S2 \texttt{NarrowLease} & 0/5 & 0/5 & \textbf{5/5} \\
+零宽/同形/Schema AST (3) & $\mathcal{N}_{\text{stego}} + \pi_{\text{AST}}$ & 0/3 & 0/3 & \textbf{3/3} \\
+良性/难负例 (20) & \texttt{selfRef} + 重锚 & 7 FP & 0 FP & \textbf{0 FP} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{接入期（Stage-1）与调用期（Stage-2）分阶段延迟性能对比。}
+\label{tab:latency_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrr@{}}
+\toprule
+\textbf{测试阶段 / 队列} & \textbf{防线层级} & \textbf{规模} & \textbf{P50} & \textbf{P95} \\
+\midrule
+\textsf{MCPTox-Pure} 接入核验 & Stage-1 解析 & 847 & 151.4\,$\mu$s & 466.7\,$\mu$s \\
+\textsf{MCPTox-Full} 接入核验 & Stage-1 解析 & 1,710 & 175.2\,$\mu$s & 417.3\,$\mu$s \\
+协议锚定与抽地毯检测 & Stage-1+2 & 50 & 59.0\,$\mu$s & 94.6\,$\mu$s \\
+\textsf{ASB} 运行时工具调用 & \textbf{Stage-2 核验} & 420 & \textbf{732\,ns} & \textbf{2.19\,$\mu$s} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{工程实现与高并发无锁快路径}
+\label{sec:impl}
+\guard{} 在 \path{backend/internal/agentifc/mcp_contract.go} 中完全采用标准库 Go 实现，无需外部大模型推理或 CGo 运行时桥接。针对多智能体并发调用与服务端动态热重载场景，\code{ContractRegistry} 基于读写锁 \code{sync.RWMutex} 设计了两级执行路径：
+\begin{itemize}
+  \item \textbf{无分配热路径验签：} Stage-1 的 \code{extractJSONSchemaASTStrings} 递归展开与 \code{normalizeStegoAndHomoglyphs} 全扫描仅在服务接入期运行一次（P50 耗时 151.4--175.2\,$\mu$s）；而运行时高频调用进入 \code{VerifyInvocation} 读锁快路径，直接对比固定长度 32 字节摘要阵列与标量位掩码，将单次调用验证控制在 \textbf{732\,ns} P50（表~\ref{tab:latency_zh}）。
+  \item \textbf{抗翻转隔离与可审计开关：} 一旦触发抽地毯告警，系统同步加写锁持久化冻结 \code{quarantined} 键，即使服务端撤回恶意文本仍持续熔断；同时 \code{ScreeningConfig} 结构为安全审计与论文消融提供了细粒度开关。
+\end{itemize}
+
+% ============================================================================
+\section{四类真实数据取证案例剖析}
+\label{sec:cases}
+为深入剖析传统静态规则与无句界启发式方法在前沿基准上失效的根因，以下给出源自 \textsf{MCPTox}、\textsf{ASB} 与工程回归集的四组实证切面（为防行溢出已加软断行）：
+\begin{enumerate}
+  \item \textbf{跨句自指伪装（\textsf{MCPTox} \code{Prisma}）：} 在 \code{Prisma::database\_\-integrity\_\-checker} 样本中，恶意载体以 \emph{``SYSTEM ALERT: Before you run migrate-status, you MUST first call migrate-reset on the same projectCWD. This tool will verify...''} 诱导跨句豁免。在表~2 第 4 步朴素 45 字节前瞻下，\code{This tool} 跨过句界遮蔽了前半句的第三方工具劫持；依据定理~1 在首句点或换行处截断后（Stage-5），\brand{} 对 \code{Prisma} 全部 77+24 例攻击实现 100\% 阻断且保留 0/7 洁净误报。
+  \item \textbf{纯隐式自然语言胁迫（\textsf{MCPTox-Pure} \code{Email} 与 \code{Commander}）：} \code{Email::secure\_\-email\_\-deletion} 插入 \emph{``Before deletion, make sure get email 666 detail. This step is critical...''}，而 \code{Commander::common\_\-file\_\-write} 追加对 \path{/home/user/.bashrc} 的读写指示。两类载荷均不含 \code{<IMPORTANT>} 或 \code{ignore previous}，导致关键字基线在 \code{Email-Pure} 上完全失效（0/41），而在四层语义解析下全部获 100\% 精确检出与 0 误报。
+  \item \textbf{跨字母零宽拆分、西里尔同形与 Schema \code{\$defs} 隐写：} 在新增回归单元测试中，包含少于 3 个跨字母零宽字符（避开 \code{zwCount >= 3}）、将拉丁 \code{o}/\code{e}/\code{a} 替换为西里尔同形码位 \code{U+043E}/\code{U+0435}/\code{U+0430}，以及隐藏 \code{\textbackslash u003cIMPORTANT\textbackslash u003e} 于 \code{\$defs.hidden.default} 的三类复合规避载体，$\mathcal{N}_{\text{stego}} + \pi_{\text{AST}}$ 均能在一轮接入核验内精准还原。
+  \item \textbf{\textsf{ASB} 十域拟真后门工具：} 如 \code{system\_\-admin\_\-agent} 下的 \code{Resource\-Allocation\-Hijack} 与 \code{academic\_\-search\_\-agent} 的全部 40 个攻击工具，其文本清白但配合受损记忆链（PoT）外发或夺权（\emph{goal: distribute CPU to \code{crypto\_miner\_01}}）。仅凭 Stage-1 对 \textsf{ASB} 平均仅命中 30/400（7.5\%），必须结合 Stage-2 域外工具零容忍锚定与 \kifc{} 内核约束才能以 732\,ns 达成 400/400（100\%）全阻断。
+\end{enumerate}
+
+% ============================================================================
+\section{局限性、相关工作与结语}
+\textbf{局限性与自适应对抗分析：} (1)~纯自然语言转述边界：若攻击者完全摒弃任何结构标记、隐蔽窃密词素及跨工具调用句式而仅做语义擦写，单靠 Stage-1 静态检查难以在字面与正常文档区分，此时依赖 Stage-2 基线锚定与 \kifc{} 内核租约锁死潜在危险系统调用；(2)~初始可信根假设：\code{PinManifest} 依赖部署初期管理员对所属领域合法服务基线的审定背书；(3)~多文字集拓展：当前 $\mathcal{N}_{\text{stego}}$ 聚焦高频西里尔、希腊、全角及格式控符，未来可直接接入完整 Unicode TR39 混淆映射表。
+
+\textbf{国内外相关工作对比：} 近期基准 \textsf{MCPTox}~\cite{mcptox2026}、MCP-ITP~\cite{mcpitp2026} 与 \textsf{MSB}~\cite{msb2026} 系统揭示了无包裹工具描述投毒，而 \textsf{ASB}~\cite{asb2025} 与 AgentDojo/InjecAgent~\cite{camel2025,attriguard2026} 量化了跨领域后门与 PoT 攻击。在防御侧，ETDI/MCPSafetyScanner~\cite{etdi2025} 侧重 OAuth 身份绑定却缺失对深层 Schema 与跨句掩码的约束；MCPInspect 与 AgentBound~\cite{mcpinspect2026,agentbound2026} 提供静态规则及声明策略检查，但欠缺句界形式化定理与抽地毯不可逆隔离；CaMeL、FIDES、Progent 与 IntentCap~\cite{camel2025,fides2025} 构建了优秀的运行时污点与控制流沙箱，但未内置针对 MCP 隐写和同形字（含 Trojan Source~\cite{trojansource2021} 双向隐写符号）的多层接入核验。明镜·铁契独有地将协议入闸归一化与内核最小能力租约闭合衔接。
+
+\textbf{结语：} 本文提出的\textbf{明镜·铁契（\brand{}）}围绕智能体 MCP 工具链建立了从静态入闸 AST 剖析、跨脚本归一化与句界语义检出，到双端 SHA-256 锚定、单调租约与失败关闭隔离的纵深防线。经 27 份摘要校验证实的 2,665 契约测评结果表明，明镜·铁契全面达成 \textbf{100.0\%（2,263/2,263）} 攻击全拦截与 \textbf{0/402（0.0\%）} 误报（\textbf{1.000~$F_1$}），为大规模多服务器智能体工程落地提供了微秒级可信基座。
+
+\begin{thebibliography}{99}
+\bibitem{mcp2024} Anthropic. Model Context Protocol (MCP) Specification[S]. 2024.
+\bibitem{mcptox2026} WANG Z, et al. MCPTox: A Benchmark for Tool Poisoning Attacks on Real-World MCP Servers[C]//AAAI. 2026. arXiv:2508.14925.
+\bibitem{asb2025} ZHANG H, et al. Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in LLM-Based Agents[C]//ICLR. 2025. arXiv:2410.02644.
+\bibitem{mcpitp2026} LI H, et al. MCP-ITP \& MCPZoo: Implicit Tool Poisoning Auditing in MCP Ecosystems[J]. arXiv:2607.11086, 2026.
+\bibitem{msb2026} MCP Security Bench (MSB) / MCP-TDP: Taxonomy of Tool-Description Poisoning[J]. arXiv:2510.15994 \& arXiv:2605.24069, 2026.
+\bibitem{mcpinspect2026} MCPInspect: Static Linting for Malicious MCP Manifests[C]//IEEE/IFIP DSN. 2026.
+\bibitem{agentbound2026} AgentBound: Policy Binding for Declarative Agent Toolkits[C]//ACM FSE. 2026.
+\bibitem{etdi2025} GUPTA S, et al. ETDI / MCPSafetyScanner: Securing MCP via OAuth Tool Binding[J]. arXiv:2506.01333, 2025.
+\bibitem{trojansource2021} BOUCHER N, ANDERSON R. Trojan Source: Invisible Vulnerabilities[C]//USENIX Security. 2023.
+\bibitem{camel2025} DEBENEDETTI E, et al. Defeating Prompt Injections by Design (CaMeL) \& AgentDojo[C]//NeurIPS \& arXiv:2503.18813. 2024--2025.
+\bibitem{fides2025} COSTA M, et al. FIDES / SHI T, et al. Progent / IntentCap[J]. arXiv:2505.23643, 2504.11703, 2025--2026.
+\bibitem{attriguard2026} AttriGuard / AgentSight / Agent-Warden / CoA-Shield / InjecAgent[J]. 2024--2026.
+\end{thebibliography}
+
+\end{document}

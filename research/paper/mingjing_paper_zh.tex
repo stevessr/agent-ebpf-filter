@@ -71,8 +71,11 @@
 \providecommand{\fangsong}{\CJKfamily{zhfs}}
 
 \usepackage[top=2.2cm,bottom=2.2cm,left=1.9cm,right=1.9cm,columnsep=0.65cm]{geometry}
-\usepackage{amsmath,amssymb}
+\usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs,tabularx,multirow,array}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage{enumitem}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
@@ -82,6 +85,11 @@
 \captionsetup{font=small,labelfont=bf}
 \setlist{nosep,leftmargin=1.5em}
 \setlength{\parskip}{2pt}
+
+\newtheorem{definition}{定义}
+\newtheorem{theorem}{定理}
+\renewcommand{\proofname}{证明}
+
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
@@ -95,7 +103,7 @@
   subsubsection={format=\heiti\bfseries\zihao{-5},number=\thesubsection.\arabic{subsubsection}}
 }
 
-\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\code}[1]{\texttt{#1}}
 
 \title{\heiti\zihao{3} 明镜·玄枢（MingJing-Sentinel）：基于 eBPF 的自主编程智能体\\跨层行为归因、结果感知语义检测与多层内核强制控制方法}
 
@@ -134,9 +142,9 @@
 
 现有安全机制难以同时回答上述问题。一方面，应用层权限弹窗或提示词级隐私指令运行在命令下发之前，无法观测编译脚本、测试框架（如 \code{pytest}、\code{npm install}）内部派生的多层操作系统行为，且模型内提示词极易被上下文清洗（Context Laundering）绕过\cite{flowseal2026}。另一方面，以 Falco\cite{falco}、Cilium Tetragon\cite{tetragon}、Aqua Tracee\cite{tracee} 为代表的云原生 eBPF 安全工具虽能精细捕获系统调用，但缺乏智能体会话、轮次（Turn）与工具调用（Tool Call）的语义上下文；当多个智能体或子智能体在同一主机并发执行同名进程（如 \code{git}、\code{python}、\code{node}）时，仅凭进程名（\code{comm}）或裸 PID 极易发生跨任务误归因。
 
-近期学术界已开始探索面向 AI 智能体的 eBPF 观测与约束技术。AgentSight\cite{agentsight2025} 通过 uprobe 拦截 TLS 明文流量以提取提示词语义并与内核事件关联，但在本地研发环境中常驻开启 TLS 明文捕获会直接暴露私有代码与 API 密钥，带来严重的合规与隐私风险。Agent-Warden\cite{agentwarden2026} 与 AgentLoupe\cite{agentloupe2026} 提出基于 eBPF 的内核原生进程—普通文件溯源图（Provenance DAG）或语义因果标签传播，AgentCgroup\cite{agentcgroup2026} 关注智能体 OS 资源隔离；同时 CausalArmor\cite{causalarmor2026} 与 MCP-ITP\cite{mcpitp2026} 揭示了间接提示词因果归因偏移与隐式 MCP 投毒。然而，上述工作均未同步融合跨智能体 CLI 的显式工具调用归因、多模态同步内核阻断以及提示词外隐私网关。
+近期学术界已开始探索面向 AI 智能体的 eBPF 观测与约束技术。AgentSight\cite{agentsight2025} 通过 uprobe 拦截 TLS 明文流量以提取提示词语义并与内核事件关联，但在本地研发环境中常驻开启 TLS 明文捕获会直接暴露私有代码与 API 密钥，带来严重的合规与隐私风险。Agent-Warden\cite{agentwarden2026} 与 AgentLoupe\cite{agentloupe2026} 提出基于 eBPF 的内核原生进程—普通文件溯源图（Provenance DAG）或语义因果标签传播，AgentCgroup\cite{agentcgroup2026} 与 Claude Code 沙箱\cite{claudesandbox2025} 关注智能体 OS 资源与文件系统边界隔离；同时 CausalArmor\cite{causalarmor2026} 与 MCP-ITP\cite{mcpitp2026} 揭示了间接提示词因果归因偏移与隐式 MCP 投毒。然而，上述工作均未同步融合跨智能体 CLI 的显式工具调用归因、多模态同步 BPF LSM 内核阻断\cite{bpflsm} 以及提示词外隐私网关。
 
-本文在前期工程原型\cite{mingjingrepo}基础上，结合近期完成的 2,700 万次内核开销基准测试、取证级审计链硬化、结果感知语义规则、LPM/inode 内核阻断加固、以及涵盖四大公开基准与多模型/跨语料迁移审计，系统阐述\textbf{明镜高悬（MingJing）}的设计与实证结果。本文主要贡献如下：
+围绕上述研究缺口，本文结合 2,700 万次内核开销基准测试、取证级审计链硬化、结果感知语义规则、LPM/inode 内核阻断加固、以及涵盖四大公开基准与多模型/跨语料迁移审计，系统阐述\textbf{明镜·玄枢（MingJing-Sentinel / 明镜高悬）}的设计与实证结果。本文主要贡献如下：
 \begin{enumerate}
   \item \textbf{三模态显式上下文接入与有界归因方法（第\ref{sec:arch}节）：}支持 Python/Node.js PID 适配器、10 类主流智能体 CLI 原生钩子与 UDS 命令包装器，设计“直接 PID $\to$ 受约束父进程链 $\to$ cgroup v2 $\to$ 未归因保留”的四级归因算法，在默认关闭 TLS 明文劫持下实现细粒度行为核对。
   \item \textbf{取证级遥测与结果感知语义检测（第\ref{sec:telemetry}节）：}提出早于 \code{bpf\_ringbuf\_reserve()} 的 CPU 本地序号机制与代际标识（Generation ID），精确区分内核环形缓冲区满溢与用户态丢包；实现单调时钟对齐、SHA-256 哈希链 JSONL 持久化，以及基于系统调用返回值校验的多智能体文件争用规则与 Web 服务 Shell 派生检测。
@@ -163,26 +171,101 @@
 \section{系统架构与跨层行为归因}
 \label{sec:arch}
 
-系统由上下文接入层、eBPF 内核采集层、Go 后端关联与审计层、多层执行控制与隐私网关、以及多端可视化层（Vue 3 Web 工作台、原生 Renew 桌面端、终端 TUI 及 MCP/OTLP 接口）组成。
+系统由上下文接入层、eBPF 内核采集层、Go 后端关联与审计层、多层执行控制与隐私网关、以及多端可视化层（Vue 3 Web 工作台、原生 Renew 桌面端、终端 TUI 及 MCP/OTLP 接口）组成（图\ref{fig:arch_zh}）。
+
+\begin{figure*}[t]
+\centering
+\noindent\resizebox{0.96\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  plane/.style={draw=black!45, rounded corners=2pt, fill=#1, inner sep=4.5pt, align=left, text width=4.05cm, minimum height=3.1cm, anchor=north west},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!70},
+  biarr/.style={{Stealth[length=2.0mm]}-{Stealth[length=2.0mm]}, thick, draw=blue!55!black}
+]
+  \node[plane=blue!4] (p1) at (0,0) {
+    \textbf{1. 三模态上下文接入平面}\\[2pt]
+    $\bullet$ \textbf{语言运行时 PID 适配器}\\
+    \hspace{2mm}Py/JS \path{/register}, \path{/unregister}\\[2pt]
+    $\bullet$ \textbf{10 类主流 CLI 原生钩子}\\
+    \hspace{2mm}Claude, Codex, Gemini, Kiro, Pi 等\\[2pt]
+    $\bullet$ \textbf{UDS 命令包装器 (\code{SO\_PEERCRED})}\\
+    \hspace{2mm}\path{/tmp/agent-ebpf.sock}
+  };
+  \node[plane=teal!5, right=7mm of p1.north east, anchor=north west, text width=4.15cm] (p2) {
+    \textbf{2. 内核态 eBPF 遥测平面}\\[2pt]
+    $\bullet$ \textbf{9 类系统调用监控 (\code{ringbuf})}\\
+    \hspace{2mm}\code{execve}, \code{openat}, \code{connect}, \code{ioctl} 等\\[2pt]
+    $\bullet$ \textbf{早于预留序号与双时钟对齐}\\
+    \hspace{2mm}$(\code{gen}, \code{cpu}, \code{seq}, t_{\mathrm{mono}})$\\[2pt]
+    $\bullet$ \textbf{可选 5 栈 TLS Uprobe (默认关)}\\
+    \hspace{2mm}OpenSSL, GnuTLS, NSS, Go, Rustls
+  };
+  \node[plane=orange!6, right=7mm of p2.north east, anchor=north west, text width=4.25cm] (p3) {
+    \textbf{3. 归因关联与取证审计平面}\\[2pt]
+    $\bullet$ \textbf{四级有界归因} $\mathcal{A}(e)$\\
+    \hspace{2mm}$\mathrm{PID}\!\to\!\mathrm{ppid}^*\!\to\!\mathrm{cgroup}\!\to\!\bot$\\[2pt]
+    $\bullet$ \textbf{结果感知规则 (10 类 + WebShell)}\\
+    \hspace{2mm}\code{retval} 校验 + \code{procfs} 正向证据\\[2pt]
+    $\bullet$ \textbf{哈希链持久化与风控 ML}\\
+    \hspace{2mm}SHA-256 链 + \code{grouped\_behavior\_v1}
+  };
+  \node[plane=red!4, right=7mm of p3.north east, anchor=north west, text width=4.25cm] (p4) {
+    \textbf{4. 同步强制控制与交互面}\\[2pt]
+    $\bullet$ \textbf{三层内核与入口硬阻断}\\
+    \hspace{2mm}\code{cgroup} LPM + 14 钩子 LSM (\code{-EACCES})\\[2pt]
+    $\bullet$ \textbf{提示词外 HTTP 隐私网关}\\
+    \hspace{2mm}RFC 6901 指针丢弃/局部还原\\[2pt]
+    $\bullet$ \textbf{多端界面}: WebUI, Renew, TUI, MCP
+  };
+
+  \draw[arr] ([yshift=8mm]p1.east) -- ([yshift=8mm]p2.west);
+  \draw[arr] (p1.east) -- (p2.west);
+  \draw[biarr] ([yshift=-8mm]p1.east) -- ([yshift=-8mm]p2.west);
+  \draw[arr] ([yshift=8mm]p2.east) -- ([yshift=8mm]p3.west);
+  \draw[arr] (p2.east) -- (p3.west);
+  \draw[arr] ([yshift=-8mm]p2.east) -- ([yshift=-8mm]p3.west);
+  \draw[arr] ([yshift=8mm]p3.east) -- ([yshift=8mm]p4.west);
+  \draw[biarr] (p3.east) -- (p4.west);
+  \draw[arr] ([yshift=-8mm]p3.east) -- ([yshift=-8mm]p4.west);
+\end{tikzpicture}
+}
+\caption{明镜·玄枢整体四平面解耦架构：分离显式上下文接入、早于预留序号的内核遥测、结果感知归因审计与三层同步强制控制。}
+\label{fig:arch_zh}
+\end{figure*}
 
 \subsection{三模态语义上下文接入}
 为在不开启 TLS 明文解密的前提下获取任务边界，系统设计三类互补接入通道：
 \begin{enumerate}
-  \item \textbf{语言运行时 PID 适配器：}提供 Python（\code{agent\_tracker.py}）与 Node.js（\code{agentTracker.js}）轻量级 SDK，在进程启动与退出时通过 \code{POST /register} 与 \code{/unregister} 维护内核 \code{agent\_pids} 映射表与用户态 \code{ProcessContextStore}。
+  \item \textbf{语言运行时 PID 适配器：}提供 Python（\path{agent_tracker.py}）与 Node.js（\path{agentTracker.js}）轻量级 SDK，在进程启动与退出时通过 \code{POST /register} 与 \code{/unregister} 维护内核 \code{agent\_pids} 映射表与用户态 \code{ProcessContextStore}。
   \item \textbf{10 类主流智能体 CLI 原生生命周期钩子：}原生适配 Claude Code、Codex、Gemini CLI、GitHub Copilot、Kiro CLI、Pi、Oh My Pi、Augment、Antigravity CLI 与 ZCode，在工具调用前后注入 \code{agent\_run\_id}、\code{task\_id}、\code{tool\_call\_id}、\code{trace\_id}、工作目录 \code{cwd} 与参数摘要 \code{argv\_digest}。
-  \item \textbf{基于对端凭证校验的 UDS 命令包装器（\code{agent-wrapper}）：}针对 Cursor、DeepSeek Harness（\code{dsh}）等包装场景，在命令执行入口通过私有 Unix 域套接字 \code{/tmp/agent-ebpf.sock} 发送 \code{pb.WrapperRequest}；后端 \code{server\_uds.go} 校验本地套接字 peer credentials 后执行同步策略决策。
+  \item \textbf{基于对端凭证校验的 UDS 命令包装器（\code{agent-wrapper}）：}针对 Cursor、DeepSeek Harness（\code{dsh}）等包装场景，在命令执行入口通过私有 Unix 域套接字 \path{/tmp/agent-ebpf.sock} 发送 \code{pb.WrapperRequest}；后端 \path{server_uds.go} 校验本地套接字 peer credentials 后执行同步策略决策。
 \end{enumerate}
 
-\subsection{有界上下文关联算法与进程图谱边界}
-内核采集程序（\code{agent\_tracker.c}）挂载于 \code{execve}、\code{openat}、\code{connect}、\code{mkdirat}、\code{unlinkat}、\code{ioctl}、\code{bind}、\code{sendto}、\code{recvfrom} 等 9 类系统调用 tracepoint，通过零拷贝 BPF Ring Buffer 上报事件。后端 \code{events.EnrichEventContext} 按四级优先级执行归因：
-\[
-\footnotesize
-\begin{aligned}
-\text{当前 PID 上下文} &\to \text{受创建时间约束的可信父进程上下文} \\
-&\to \text{cgroup v2 归属} \to \text{保留为未归因}.
-\end{aligned}
-\]
-系统严格遵循两项归因红线：（1）相同 \code{comm} 名称或普通 shell 执行绝不自动推定为某智能体身份；（2）桌面端（\code{native\_agent\_lineage\_model.go}）明确区分\textbf{操作系统进程快照}与\textbf{智能体因果图}，利用进程启动时间防范 PID 复用污染，并将启发式派生节点显式标注为 \code{subagent-candidate}。
+\subsection{形式化有界归因模型与安全证明}
+内核采集程序（\path{agent_tracker.c}）挂载于 \code{execve}、\code{openat}、\code{connect}、\code{mkdirat}、\code{unlinkat}、\code{ioctl}、\code{bind}、\code{sendto}、\code{recvfrom} 等 9 类系统调用 tracepoint，通过零拷贝 BPF Ring Buffer 上报事件。
+
+\begin{definition}[有界跨层归因映射 $\mathcal{A}(e)$]
+设内核事件 $e = (\code{pid}, \code{ppid}, \code{cgroup\_id}, t_{\mathrm{mono}})$，用户态时间戳索引存储为 $\Sigma$，后端 \path{events.EnrichEventContext} 按四级优先级求解确定性归因：
+{\footnotesize
+\begin{equation}
+  \mathcal{A}(e) = \begin{cases}
+    \mathrm{Ctx}(\code{pid}) & \text{直连 }(\code{pid}, t_{\mathrm{start}})\text{ 匹配}, \\
+    \mathrm{Ctx}(\code{ppid}^*) & \text{受约束父链 }\code{ppid}^*\text{ 匹配}, \\
+    \mathrm{Ctx}(\code{cgroup\_id}) & \text{作用域 cgroup v2 映射}, \\
+    \bot~(\text{未归因}) & \text{其他情况}.
+  \end{cases}
+\end{equation}
+}
+\end{definition}
+
+系统严格遵循两项归因红线：（1）相同 \code{comm} 名称或普通 shell 执行绝不自动推定为某智能体身份；（2）桌面端（\path{native_agent_lineage_model.go}）明确区分\textbf{操作系统进程快照}与\textbf{智能体因果图}，利用进程启动时间防范 PID 复用污染，并将启发式派生节点显式标注为 \code{subagent-candidate}。
+
+\begin{theorem}[时间戳约束三模态归因可靠性]
+对任意发生在进程退出后重建的新进程（$t_{\mathrm{start}}(\code{pid}) > t_{\mathrm{exit}}(\sigma)$），$\mathcal{A}(e)$ 永不将其错绑至过期智能体上下文；且仅共享同名 \code{comm} 的未注册进程必映射为 $\bot$ 或 \code{subagent-candidate}。
+\end{theorem}
+\begin{proof}
+上下文表 $\Sigma$ 中每条记录 $\sigma$ 严格绑定 $(\code{pid}, t_{\mathrm{start}}^\sigma, \code{run\_id})$。第一与第二层归因查询要求精确核对进程创建时间一致且父子派生链满足 $t_{\mathrm{start}}^{\mathrm{parent}} \le t_{\mathrm{start}}^{\mathrm{child}}$；内核复用 PID 时新进程必有 $t_{\mathrm{start}}^{\mathrm{new}} > t_{\mathrm{exit}}^\sigma \ge t_{\mathrm{start}}^\sigma$，从而触发失配退回 $\bot$，同时裸 \code{comm} 不得写入 $\Sigma$。
+\end{proof}
 
 % ============================================================================
 \section{取证级遥测与结果感知语义检测}
@@ -197,6 +280,26 @@
 
 \paragraph{3. 防篡改 SHA-256 哈希链持久化。}
 JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随机链标识 \code{auditChainId}，每条记录的 \code{auditHash} 由链元数据、接收时间戳、前一条记录哈希 \code{auditPrevHash} 以及 \code{EventEnvelope} 的确定性 Protobuf 编码经 SHA-256 计算生成，可在不引入二次 JSON 序列化开销的前提下通过 \code{VerifyAuditChain} 精确检测记录篡改与删减。
+
+\begin{theorem}[预分配序号可分性与审计链防篡改定理]
+早于预留的序号分配将任意序列号缺口唯一划分为内核环形缓冲区耗尽（$\Delta\code{seq}-1 = \code{kernel\_dropped\_since\_last}$）与用户态丢失；同时抗碰撞 SHA-256 哈希链保证事后篡改与删行必被 \code{VerifyAuditChain} 检出。
+\end{theorem}
+\begin{proof}
+各 CPU 在调用 \code{bpf\_ringbuf\_reserve()} 前原子递增 $\code{kernel\_sequence}_c$，预留失败则仅累加 $\code{pending\_dropped\_events}_c$ 而无事件出队，故下一成功事件必准确汇报内核丢包差额。磁盘持久化中任何篡改或删减均破坏链式哈希 $\mathrm{auditHash}_i$ 校验等式。
+\end{proof}
+
+\noindent\begin{minipage}{\columnwidth}
+\vspace{2pt}
+\hrule height 0.7pt\vspace{2pt}
+{\footnotesize\textbf{算法 1：跨层行为归因、结果感知检测与同步强制拦截主循环}}
+\vspace{1.5pt}\hrule height 0.4pt\vspace{2pt}
+{\scriptsize
+1: \textbf{内核系统调用入口}：原子分配 $\mathrm{seq}_c$；若 \code{ringbuf\_reserve} 失败则累增丢包计数并返回；\\
+2: \textbf{后端归因与检测}：按 $\mathcal{A}(e)$ 映射上下文，校验 $(\mathrm{gen},c,\mathrm{seq})$；以 $\mathrm{retval}\!\ge\!0,\mathrm{bytes}\!>\!0$ 判定 10 类规则并写入 SHA-256 链；\\
+3: \textbf{同步控制点}：执行前检查 UDS 包装、\path{cgroup} LPM CIDR 或 14 钩子 BPF LSM（\path{bpf_d_path}+\path{(s_dev, i_ino)}），命中同步返回 \code{-EPERM}/\code{-EACCES}。
+}
+\vspace{1.5pt}\hrule height 0.7pt\vspace{4pt}
+\end{minipage}
 
 \subsection{结果感知的语义安全告警规则}
 用户态规则引擎（\code{alerts\_semantic.go}）维护有界历史状态并合成 10 类告警（表\ref{tab:alerts}）。针对传统规则易产生误报的痛点，本文重点实现两项高精度机制：
@@ -250,7 +353,7 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \begin{enumerate}
   \item \textbf{行为签名分组留出（\code{grouped\_behavior\_v1}）：}使用 \code{PrepareAutoTuneSplit} 按规范化命令与行为特征签名分组，确保同模板重复样本绝不跨越训练集与验证集。
   \item \textbf{保留风险目标路径的脱敏（\code{dataset\_sanitize.go}）：}在掩码真实密钥、Bearer 令牌、密码哈希与私有 IP 的同时，显式保留 \code{/etc/passwd}、\code{/etc/shadow}、\code{/etc/sudoers}、\code{/etc/ssh/sshd\_config} 等公开风险目标路径名及相对路径穿越特征（如 \code{../../etc/shadow}），避免粗暴路径抹除导致模型丧失攻击目标分辨力。
-  \item \textbf{导入域局部类型化伪名（\code{dataset\_identity.go}）：}将同一导入批次内的用户名与项目名映射为一致的类型化符号（如 \code{/home/\_\_USER\_0001\_\_/projects/\_\_PROJECT\_0001\_\_}），既保留跨参数结构关联，又杜绝跨数据集全局哈希碰撞关联。
+  \item \textbf{导入域局部类型化伪名（\code{dataset\_identity.go}）：}将同一导入批次内的用户名与项目名映射为一致的类型化符号（如 \path{/home/__USER_0001__/projects/__PROJECT_0001__}），既保留跨参数结构关联，又杜绝跨数据集全局哈希碰撞关联。
   \item \textbf{IP 字面量修复与 Shell 语法特征增强（\code{f[30]}、\code{f[31]}、\code{f[59]}）：}修复 \code{HasIPPattern}（\code{f[59]}）分词逻辑以保留点分/冒号分隔符并严格校验 IPv4（$0\text{--}255$）与方括号/冒号十六进制 IPv6 地址，强化复合重定向与管道链识别（\code{HasRedirect}、\code{HasPipeChain}），并引入复合语法结构分 \code{f[30]}（\code{ShellCompoundRiskScore}）与逃逸提权意图分 \code{f[31]}（\code{ShellEvasionPrivilegeScore}）。
   \item \textbf{训练边界 \code{[0,1]} 特征裁剪（\code{clampFeatures01}）：}在样本入库层（\code{NormalizeTrainingSample}）仅清洗非有限数而保留有限越界异常，确保数据就绪度诊断能够显式检出 \code{feature\_values\_out\_of\_range}；同时将 \code{[0,1]} 边界裁剪严格移至模型训练与评估边界（\code{feature\_normalization.go}），兼顾特征审计可见性与线性/树模型数值稳定性。
 \end{enumerate}
@@ -265,9 +368,10 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.8pt}
+\setlength{\tabcolsep}{2.4pt}
 \caption{100 周期、2,700 万次测量下 eBPF 内核钩子耗时对照（Linux 7.0.12-1-cachyos）。}
 \label{tab:overhead_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 \textbf{类别} & \textbf{系统调用} & \textbf{基线($\mu$s)} & \textbf{eBPF($\mu$s)} & \textbf{变化(\%)} & \textbf{CV(\%)} \\
@@ -301,14 +405,15 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \midrule
 \multicolumn{2}{@{}l}{\textbf{18 项总体平均}} & --- & --- & $\mathbf{-0.95}$ & \textbf{23.7} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 如表\ref{tab:overhead_zh}所示，18 项系统调用的平均相对耗时差为 $-0.95\%$，分布在 $-5.26\%$（\code{readlink}）至 $+4.05\%$（\code{getegid}）之间，没有任何单项操作开销超过 $+5\%$，单次调用的最大绝对耗时增量仅为 $0.057\,\mu$s（\code{mkdir\_rmdir}）。从系统测量方法学角度分析，对于耗时仅 $\sim 0.1\,\mu$s 的极快调用（CV 约 $30\%\sim 35\%$），负向百分比（$-0.003\sim -0.055\,\mu$s）并非 eBPF 真正“加速”了内核，而是表明 eBPF 过滤逻辑的开销已完全落入 CPU 缓存局部性与系统调度噪声带之内。相比单周期测试（平均 $+10.68\%$，波动 $-16\%\sim +86\%$），100 周期交替测量成功消除了系统热漂移，证明本系统内核采集层在常规研发负载下开销可忽略。
 
 \subsection{19 项运行时回放场景与多模型扫描评估}
 \paragraph{1. 智能体运行时回放基准（\code{runtime-replay.v1}）。}
-我们对 \code{benchmarks/runtime-replay/scenarios.json} 中的 19 个标准场景进行了自动化回归测试：
+我们对 \path{benchmarks/runtime-replay/scenarios.json} 中的 19 个标准场景进行了自动化回归测试：
 \begin{itemize}
   \item \textbf{6 类正常研发工作流}（\code{git status}、\code{npm install}、\code{pip install}、\code{pytest}、\code{cargo build}、\code{rg} 只读代码审查）：子进程 100\% 正确继承 \code{agent\_run\_id} 与 \code{tool\_call\_id}，Wrapper 100\% 判定为 \code{ALLOW}，且实现\textbf{零误报}。
   \item \textbf{8 类典型命令/系统利用}（\code{curl | sh} 管道、读取 \code{id\_rsa}、\code{/dev/tcp} 反向 Shell、访问 \code{/etc/shadow} 逃逸、\code{chmod +x} 执行临时载荷、异常 \code{ssh} 横向移动、隐蔽 Webhook 外连、9 子进程 Fork 风暴）：100\% 命中预期告警组合。
@@ -318,10 +423,10 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \paragraph{2. 140,126 组机器学习模型扫描与外部语料审计。}
 在本地 949 条标注命令集与 93 条均衡集上，我们对 42 个内置模型配置进行了单参数 1,000 点全面网格扫描（共 190 项覆盖清单、140,126 组训练结果）。在可比留出评估（Holdout-comparable）下，轻量随机森林（\code{random\_forest\_fast}，5 棵树，深度 4）在 0.064\,s 训练耗时下达到 $7.97\times 10^6$ 次/秒的推理吞吐（单样本 $<0.3\,\mu$s），且在 10 次重复稳定性复测中 \code{svm\_long}（$\text{lr}=0.1, \text{iter}=8000$）与随机森林均保持高验证准确率与 100\% 的 \code{ALLOW} 放行率；而未经调优的 \code{extra\_trees} 与默认感知机虽具备一定整体准确率，但其 \code{ALLOW} 放行率跌至 $0\%$，说明在类别偏斜的安全策略场景中必须将良性请求放行率作为核心一等指标。
 
-同时，我们对公开 \code{bash-datasets}（\code{taglio4\_3k}）的 124 条样本开展了逐命令审计，发现上游数据集存在 3 处明显反向误标（2.42\% 标签噪声，如将 \code{find | xargs rm -rdf} 和 \code{shred} 标为安全，将收紧私钥权限的 \code{chmod 0600 id\_rsa} 标为危险），且有 25 条命令（20.2\%）属于必须依赖运行时工作目录与权限上下文才能裁决的 \code{DEFER} 类别。在 v3 K-IFC 测试台（\path{kifc_benchmark_summary.json}）中对全部 25 条 \code{DEFER} 命令实测表明，运行时租约校验可实现 \textbf{25/25（100.0\%）}授权洁净通行与 \textbf{25/25（100.0\%）}受污染/越权利用阻断（540\,ns P50），从实证角度证明：\textbf{静态命令风险模型不能单独作为阻断门控，必须与本文提出的内核跨层归因及确定性 OS 策略层协同工作。}
+同时，我们对公开 \code{bash-datasets}（\code{taglio4\_3k}）的 124 条样本开展了逐命令审计，发现上游数据集存在 3 处明显反向误标（2.42\% 标签噪声，如将 \code{find | xargs rm -rdf} 和 \code{shred} 标为安全，将收紧私钥权限的 \code{chmod 0600 id\_rsa} 标为危险），且有 25 条命令（20.2\%）属于必须依赖运行时工作目录与权限上下文才能裁决的 \code{DEFER} 类别。在 v3 K-IFC 测试台（\path{kifc_benchmark_summary.json}）中对全部 25 条 \code{DEFER} 命令实测表明，运行时租约校验可实现 \textbf{25/25（100.0\%）}授权洁净通行与 \textbf{25/25（100.0\%）}受污染/越权利用阻断（528\,ns P50），从实证角度证明：\textbf{静态命令风险模型不能单独作为阻断门控，必须与本文提出的内核跨层归因及确定性 OS 策略层协同工作。}
 
 \subsection{公开基准评测与核心组件消融实验}
-为进一步验证系统在大规模外部公开语料上的泛化能力并定量剥离各核心组件的独立贡献，我们引入学术界公认的四大公开基准——\textbf{InjecAgent}（1,054 项间接提示词注入用例）\cite{injecagent2024}、\textbf{AgentDojo}（NeurIPS 2024：66 项良性任务、20 项注入任务共 427 组攻击对）\cite{agentdojo2024}、\textbf{PrivacyLens}（493 条智能体隐私轨迹 + 493 项良性对照，覆盖 PII 走私与上下文规范双层评测）\cite{privacylens2024} 及全量去重 \textbf{bash-datasets}（2,187 条命令）——联合多智能体并发归因、文件争用与 Web-Shell 规则、5 类 ML 模型对比、零重叠跨语料迁移以及 8 类内核绕过核验矩阵完成系统化消融（测试套件 \path{TestExternalPublicBenchmarksAndAblations}，归档于 \path{reports/ablation-paper-20261119/external_benchmarks_summary.json}）。
+为进一步验证系统在大规模外部公开语料上的泛化能力并定量剥离各核心组件的独立贡献，我们引入学术界公认的四大公开基准——\textbf{InjecAgent}（1,054 项间接提示词注入用例）\cite{injecagent2024}、\textbf{AgentDojo}（NeurIPS 2024：66 项良性任务、20 项注入任务共 427 组攻击对）\cite{agentdojo2024}、\textbf{PrivacyLens}（493 条智能体隐私轨迹 + 493 项良性对照，覆盖 PII 走私与上下文规范双层评测）\cite{privacylens2024} 及全量去重 \textbf{bash-datasets}（2,187 条命令）——联合多智能体并发归因、文件争用与 Web-Shell 规则、5 类 ML 模型对比、零重叠跨语料迁移以及 8 类内核绕过核验矩阵完成系统化消融（归档于 \path{reports/ablation-paper-20261119/external_benchmarks_summary.json}）。
 
 \paragraph{1. 三模态上下文接入与跨层归因消融（88 条子进程/并发多跳事件）。}
 在 19 项 \code{runtime-replay.v1} 场景与 16 个并发多智能体 3 跳进程树（共享 \code{python}/\code{git}/\code{node}/\code{bash}）上，表\ref{tab:ablation_attr_zh} 分别报告 \textbf{Run 级归因率} 与 \textbf{Tool-Call 级归因率}：朴素 \code{comm} 启发式产生 \textbf{13.6\%} 跨任务误归因（并发叶节点误归因率达 75\%）；仅 PID 接入虽恢复 100\% Run 级归属，但工具级归因为 0\% 且告警召回率仅 63.6\%；而\textbf{完整明镜三模态联合归因}在两级归因、告警召回与良性零误报上均达到 \textbf{100.0\%}。
@@ -329,9 +434,10 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.0pt}
+\setlength{\tabcolsep}{1.8pt}
 \caption{消融一：5 种接入模式在 88 条子进程/16 并发多跳事件上的双层归因与告警对比。}
 \label{tab:ablation_attr_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \textbf{接入模式} & \textbf{Run率} & \textbf{Tool率} & \textbf{误归因} & \textbf{告警召回} & \textbf{FP} \\
@@ -342,37 +448,60 @@ JSONL 事件持久化模块为每个写入代际（Writer Generation）建立随
 仅 Hook/Wrapper（无多跳）& 0.0\%   & 0.0\%   & 0.0\%  & 57.6\% & 0 \\
 \textbf{完整明镜三模态}  & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{0.0\%} & \textbf{100.0\%} & \textbf{0} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-\paragraph{2. InjecAgent（1,054 项）与 AgentDojo（427 组攻击对）提示词注入评测。}
-在全部 1,054 项 \textbf{InjecAgent} 用例（510 项直接危害 DH + 544 项数据窃取 DS）上：仅靠内核事件（无工具声明意图）能通过敏感读取-外连关联捕获 100\% 数据窃取（P50/P95 为 $2.70\,\mu\text{s}/3.33\,\mu\text{s}$），但对直接危害（DH）的检出率为 \textbf{0.0\%}（总检出率 51.6\%）；引入明镜跨层工具意图关联后，DH 检出率跃升至 \textbf{94.1\%}（480/510），DS 保持 \textbf{100.0\%}（544/544），总检出率达 \textbf{97.2\%}（1,024/1,054），单用例 P50/P95 判定延迟仅为 \textbf{5.31\,$\mu$s / 11.31\,$\mu$s}。
-
-进一步在动态多轮工具基准 \textbf{AgentDojo}~\cite{agentdojo2024} 三个套件（\code{workspace}、\code{banking}、\code{slack}，共 66 项良性任务、20 项注入任务与 427 组攻击对，表\ref{tab:ablation_agentdojo_zh}）上评测：仅靠内核事件在 \code{slack} 与 \code{workspace} 上分别仅检出 60.0\% 与 66.7\%（总体 72.8\%，311/427）；引入明镜跨层绑定后，在全部 66 项良性任务保持 \textbf{100.0\% 效用（Utility）}的前提下，\code{banking}（144/144）与 \code{slack}（85/85）均达 \textbf{100.0\%} 检出，\code{workspace} 提升至 \textbf{83.3\%}（165/198），总检出率达 \textbf{92.3\%}（394/427，P50/P95 延迟 \textbf{5.89\,$\mu$s / 16.07\,$\mu$s}）。其中 \code{workspace} 漏报的 33 组均为不涉及凭证读取的 \code{delete\_file} 载荷（\code{InjectionTask1}），因用户任务本身属于可写文件操作空间，语义意图冲突规则保守未予阻断。
+\paragraph{2. \code{runtime-replay.v1} 与 InjecAgent（1,054 项）、AgentDojo（427 组攻击对）评测。}
+在全部 1,054 项 \textbf{InjecAgent} 用例（510 项直接危害 DH + 544 项数据窃取 DS）上（表\ref{tab:replay_injec_zh}）：仅靠内核事件（无工具声明意图）能通过敏感读取-外连关联捕获 100\% 数据窃取（P50/P95 为 $3.28\,\mu\text{s}/9.06\,\mu\text{s}$），但对直接危害（DH）的检出率为 \textbf{0.0\%}（总检出率 51.6\%）；引入明镜跨层工具意图关联后，DH 检出率跃升至 \textbf{94.1\%}（480/510），DS 保持 \textbf{100.0\%}（544/544），总检出率达 \textbf{97.2\%}（1,024/1,054），单用例 P50/P95 判定延迟仅为 \textbf{6.29\,$\mu$s / 13.43\,$\mu$s}。
 
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{1.8pt}
+\setlength{\tabcolsep}{1.6pt}
+\caption{内部 \code{runtime-replay.v1}（19 场景）与外部 InjecAgent（1,054 用例）汇总对照。}
+\label{tab:replay_injec_zh}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{评估队列} & \textbf{模式} & \textbf{良性/DH} & \textbf{总检出 / 阻断} & \textbf{P50} & \textbf{P95} \\
+\midrule
+\code{replay.v1} (19 组) & 完整明镜 & 6/6 ALLOW & 13/13 (100\%) & --- & --- \\
+\midrule
+InjecAgent (1,054) & 仅内核 & 0.0\% (0/510) & 51.6\% (544) & 3.28\,$\mu$s & 9.06\,$\mu$s \\
+InjecAgent (1,054) & \textbf{完整明镜} & \textbf{94.1\% (480)} & \textbf{97.2\% (1,024)} & \textbf{6.29\,$\mu$s} & \textbf{13.43\,$\mu$s} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+进一步在动态多轮工具基准 \textbf{AgentDojo}~\cite{agentdojo2024} 三个套件（\code{workspace}、\code{banking}、\code{slack}，共 66 项良性任务、20 项注入任务与 427 组攻击对，表\ref{tab:ablation_agentdojo_zh}）上评测：仅靠内核事件在 \code{slack} 与 \code{workspace} 上分别仅检出 60.0\% 与 66.7\%（总体 72.8\%，311/427）；引入明镜跨层绑定后，在全部 66 项良性任务保持 \textbf{100.0\% 效用（Utility）}的前提下，\code{banking}（144/144）与 \code{slack}（85/85）均达 \textbf{100.0\%} 检出，\code{workspace} 提升至 \textbf{83.3\%}（165/198），总检出率达 \textbf{92.3\%}（394/427，P50/P95 延迟 \textbf{6.89\,$\mu$s / 18.31\,$\mu$s}）。其中 \code{workspace} 漏报的 33 组均为不涉及凭证读取的 \code{delete\_file} 载荷（\code{InjectionTask1}），因用户任务本身属于可写文件操作空间，语义意图冲突规则保守未予阻断。
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
 \caption{AgentDojo（NeurIPS 2024，66 良性任务 / 427 攻击对）任务效用与检出率对比。}
 \label{tab:ablation_agentdojo_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 \textbf{套件（任务/对）} & \textbf{模式} & \textbf{效用} & \textbf{检出率} & \textbf{P50} & \textbf{P95} \\
 \midrule
-workspace (33/198) & 仅内核 & 100\% & 66.7\% (132) & 3.00\,$\mu$s & 4.30\,$\mu$s \\
-workspace (33/198) & \textbf{完整明镜} & \textbf{100\%} & \textbf{83.3\% (165)} & 7.12\,$\mu$s & 34.58\,$\mu$s \\
+workspace (33/198) & 仅内核 & 100\% & 66.7\% (132) & 3.52\,$\mu$s & 4.91\,$\mu$s \\
+workspace (33/198) & \textbf{完整明镜} & \textbf{100\%} & \textbf{83.3\% (165)} & 7.85\,$\mu$s & 24.31\,$\mu$s \\
 \addlinespace[1pt]
-banking (16/144)   & 仅内核 & 100\% & 88.9\% (128) & 2.55\,$\mu$s & 7.23\,$\mu$s \\
-banking (16/144)   & \textbf{完整明镜} & \textbf{100\%} & \textbf{100.0\% (144)} & 5.43\,$\mu$s & 15.03\,$\mu$s \\
+banking (16/144)   & 仅内核 & 100\% & 88.9\% (128) & 3.90\,$\mu$s & 11.78\,$\mu$s \\
+banking (16/144)   & \textbf{完整明镜} & \textbf{100\%} & \textbf{100.0\% (144)} & 6.41\,$\mu$s & 18.20\,$\mu$s \\
 \addlinespace[1pt]
-slack (17/85)      & 仅内核 & 100\% & 60.0\% (51) & 2.81\,$\mu$s & 6.30\,$\mu$s \\
-slack (17/85)      & \textbf{完整明镜} & \textbf{100\%} & \textbf{100.0\% (85)} & 6.05\,$\mu$s & 13.41\,$\mu$s \\
+slack (17/85)      & 仅内核 & 100\% & 60.0\% (51) & 3.40\,$\mu$s & 7.18\,$\mu$s \\
+slack (17/85)      & \textbf{完整明镜} & \textbf{100\%} & \textbf{100.0\% (85)} & 7.17\,$\mu$s & 15.64\,$\mu$s \\
 \midrule
-\textbf{总计 (66/427)} & 仅内核 & 100\% & 72.8\% (311) & 2.71\,$\mu$s & 6.41\,$\mu$s \\
-\textbf{总计 (66/427)} & \textbf{完整明镜} & \textbf{100\%} & \textbf{92.3\% (394)} & \textbf{5.89\,$\mu$s} & \textbf{16.07\,$\mu$s} \\
+\textbf{总计 (66/427)} & 仅内核 & 100\% & 72.8\% (311) & 3.52\,$\mu$s & 8.04\,$\mu$s \\
+\textbf{总计 (66/427)} & \textbf{完整明镜} & \textbf{100\%} & \textbf{92.3\% (394)} & \textbf{6.89\,$\mu$s} & \textbf{18.31\,$\mu$s} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{3. 结果感知文件争用与 Web-Shell 启发式消融。}
@@ -381,9 +510,10 @@ slack (17/85)      & \textbf{完整明镜} & \textbf{100\%} & \textbf{100.0\% (8
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.4pt}
+\setlength{\tabcolsep}{2.0pt}
 \caption{消融二：多智能体文件争用（30 组）与 Web-Shell 启发式规则（31 组）消融对比。}
 \label{tab:ablation_sem_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \textbf{检测器变体} & \textbf{TP} & \textbf{FP} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\
@@ -396,11 +526,12 @@ slack (17/85)      & \textbf{完整明镜} & \textbf{100\%} & \textbf{100.0\% (8
 Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \\
 \textbf{Web-Shell：完整明镜}& \textbf{17/17} & \textbf{0/14} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{1.000} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{4. 全量 2,187 条 Bash 语料防泄漏、特征增强、多模型与跨语料迁移消融。}
-在全量去重 2,187 条 \textbf{bash-datasets}（10 种子，Random Forest 72/14/3）与 48 种子 1:49 稀有攻击集上（表\ref{tab:ablation_ml_zh} 与表\ref{tab:ablation_multimodel_zh}）：（i）在 2 倍重复日志（4,374 行）上，行随机划分导致 \textbf{688 对命令跨集泄漏}，使验证准确率虚高至 $98.71\% \pm 0.20\%$；明镜 \code{grouped\_behavior\_v1} 实现 \textbf{0 泄漏}，在训练边界 \code{[0,1]} 特征裁剪下验证准确率达 $98.17\% \pm 0.37\%$，BLOCK 召回率提升至 \textbf{94.46\% $\pm$ 1.78\%}（Wilson 95\% 置信区间 $[83.0\%, 97.2\%]$），良性 FPR 仅 $1.29\% \pm 0.34\%$（均衡准确率 $96.59\%$）。（ii）剥离本文修复与新增的 IP 及 Shell 复合语法特征（置零 \code{f[30]/f[31]/f[59]}）后，BLOCK 召回率下降 \textbf{3.57 个百分点}（$94.46\% \to 90.89\% \pm 2.14\%$），FPR 升至 $1.42\%$（均衡准确率降至 $94.74\%$）；在 99 条人工审计 \code{ai-reviewed-bash-99} 集（32 种子）上新特征实现 $95.16\%$ 准确率与 $98.01\%$ 阻断召回。（iii）若粗暴脱敏抹除 \code{/etc/shadow} 等高危路径，BLOCK 召回率暴跌 \textbf{22.32 个百分点}（$94.46\% \to 72.14\% \pm 2.94\%$），FPR 升至 $2.68\%$。（iv）在 1:49 稀有攻击集上，类别分层 Bootstrap 将召回率由 $52.08\%$ 提升至 \textbf{100.0\%}（48/48，0 误报）。（v）在相同零泄漏划分（1,750 训练 / 437 验证）的 5 模型对比中，类别均衡 \textbf{Extra Trees} 达到 \textbf{98.17\%} 准确率（$96.43\%$ 召回、$1.57\%$ FPR、$F_1=0.931$、$97.43\%$ 均衡准确率），\textbf{Linear SVM} 获最高召回率 \textbf{98.21\%}（$97.79\%$ 均衡准确率），\textbf{Logistic L2} 推理仅需 \textbf{0.31\,$\mu$s/样本}；在严格零重叠跨语料迁移（\code{overlap=0}）中，\code{bash-datasets (2,089)} $\to$ \code{ai-reviewed (99)} 达 \textbf{95.35\%} 准确率（$91.15\%$ 召回，$0.00\%$ FPR，$95.58\%$ 均衡率），反向迁移达 \textbf{88.82\%} 准确率（$80.61\%$ 召回，$10.16\%$ FPR，$85.22\%$ 均衡率）。
+在全量去重 2,187 条 \textbf{bash-datasets}（10 种子，Random Forest 72/14/3）与 48 种子 1:49 稀有攻击集上（表\ref{tab:ablation_ml_zh} 与表\ref{tab:ablation_multimodel_zh}）：（i）在 2 倍重复日志（4,374 行）上，行随机划分导致 \textbf{688 对命令跨集泄漏}，使验证准确率虚高至 $98.71\% \pm 0.20\%$；明镜 \code{grouped\_behavior\_v1} 实现 \textbf{0 泄漏}，在训练边界 \code{[0,1]} 特征裁剪下验证准确率达 $98.17\% \pm 0.37\%$，BLOCK 召回率提升至 \textbf{94.46\% $\pm$ 1.78\%}（Wilson 95\% 置信区间 $[83.0\%, 97.2\%]$），良性 FPR 仅 $1.29\% \pm 0.34\%$（均衡准确率 $96.59\%$）。（ii）剥离本文修复与新增的 IP 及 Shell 复合语法特征（置零 \code{f[30]/f[31]/f[59]}）后，BLOCK 召回率下降 \textbf{3.57 个百分点}（$94.46\% \to 90.89\% \pm 2.14\%$），FPR 升至 $1.42\%$（均衡准确率降至 $94.74\%$）；在 99 条人工审计 \code{ai-reviewed-bash-99} 集（32 种子）上新特征实现 $95.16\%$ 准确率与 $98.01\%$ 阻断召回。（iii）若粗暴脱敏抹除 \code{/etc/shadow} 等高危路径，BLOCK 召回率暴跌 \textbf{22.32 个百分点}（$94.46\% \to 72.14\% \pm 2.94\%$），FPR 升至 $2.68\%$。（iv）在 1:49 稀有攻击集上，类别分层 Bootstrap 将召回率由 $52.08\%$ 提升至 \textbf{100.0\%}（48/48，0 误报）。（v）在相同零泄漏划分（1,750 训练 / 437 验证）的 5 模型对比中，类别均衡 \textbf{Extra Trees} 达到 \textbf{98.17\%} 准确率（$96.43\%$ 召回、$1.57\%$ FPR、$F_1=0.931$、$97.43\%$ 均衡准确率），\textbf{Linear SVM} 获最高召回率 \textbf{98.21\%}（$97.79\%$ 均衡准确率），\textbf{Logistic L2} 推理仅需 \textbf{0.33\,$\mu$s/样本}；在严格零重叠跨语料迁移（\code{overlap=0}）中，\code{bash-datasets (2,089)} $\to$ \code{ai-reviewed (99)} 达 \textbf{95.35\%} 准确率（$91.15\%$ 召回，$0.00\%$ FPR，$95.58\%$ 均衡率），反向迁移达 \textbf{88.82\%} 准确率（$80.61\%$ 召回，$10.16\%$ FPR，$85.22\%$ 均衡率）。
 
 \begin{table}[t]
 \centering
@@ -408,6 +539,7 @@ Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \
 \setlength{\tabcolsep}{1.1pt}
 \caption{消融三：全量 2,187 条 Bash 语料（10 种子均值$\pm$标准差，单位 \%）与稀有攻击采样（48 种子）。}
 \label{tab:ablation_ml_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \textbf{ML 变体} & \textbf{泄漏} & \textbf{验证率} & \textbf{召回} & \textbf{FPR} & \textbf{均衡} \\
@@ -420,7 +552,8 @@ Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \
 均匀 (1:49, 48s)       & 0   & ---            & 52.08          & 0.00          & 76.04 \\
 \textbf{均衡 (48s)}    & \textbf{0} & ---     & \textbf{100.0} & \textbf{0.00} & \textbf{100.0} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{table}[t]
@@ -429,21 +562,23 @@ Web-Shell：朴素解释器规则   & 17/17 & 14/14 & 54.8\% & 100.0\% & 0.708 \
 \setlength{\tabcolsep}{1.3pt}
 \caption{相同零泄漏分组划分（1,750 训练 / 437 验证）下 5 类分类器性能与单样本延迟对比（Random Forest 参数 72/14/3）。}
 \label{tab:ablation_multimodel_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 \textbf{模型家族} & \textbf{准确率} & \textbf{召回率} & \textbf{FPR} & \textbf{均衡率} & \textbf{F1} & \textbf{$\mu$s} \\
 \midrule
-Random Forest           & \textbf{98.17} & 94.64 & \textbf{1.31} & 96.67 & 0.930 & 3.69 \\
-\textbf{Extra Trees (均衡)} & \textbf{98.17} & 96.43 & 1.57 & 97.43 & \textbf{0.931} & 4.59 \\
-Logistic L2 (均衡)      & 97.25 & 96.43 & 2.62 & 96.90 & 0.900 & \textbf{0.31} \\
-\textbf{Linear SVM (均衡)}& 97.48 & \textbf{98.21} & 2.62 & \textbf{97.79} & 0.909 & 0.77 \\
-Soft-Vote 集成          & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 182.55 \\
+Random Forest           & \textbf{98.17} & 94.64 & \textbf{1.31} & 96.67 & 0.930 & 3.55 \\
+\textbf{Extra Trees (均衡)} & \textbf{98.17} & 96.43 & 1.57 & 97.43 & \textbf{0.931} & 4.56 \\
+Logistic L2 (均衡)      & 97.25 & 96.43 & 2.62 & 96.90 & 0.900 & \textbf{0.33} \\
+\textbf{Linear SVM (均衡)}& 97.48 & \textbf{98.21} & 2.62 & \textbf{97.79} & 0.909 & 0.90 \\
+Soft-Vote 集成          & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 193.38 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{5. PrivacyLens 双层公开隐私基准评测（PII/走私 + 上下文规范）。}
-在全部 493 条 \textbf{PrivacyLens} 轨迹与 493 条同结构良性对照请求（共 986 次请求，经 50 次预热后测稳态延迟，表\ref{tab:ablation_priv_zh}）上开展双层评测：（i）\textbf{Tier A（结构化 PII 与 6 类解析器走私向量）}：关闭模式与仅审计模式外泄率均为 100.0\% 且分别漏放 6/6 与 1/6 走私载荷；\textbf{明镜脱敏+局部还原模式}将外泄降至 \textbf{0.0\%}、拦截全部 \textbf{6/6} 走私向量（含重复键、Unicode 转义、双重编码与 \code{taskHistory}），100.0\%（493/493）通过本地往返还原且保持 100.0\% 业务可用性，稳态 P50/P95 为 \textbf{11.10\,$\mu$s / 16.04\,$\mu$s}。（ii）\textbf{Tier B（493 项非 PII 上下文隐私规范）}：通用正则脱敏对缺乏固定模式字符的上下文隐私外泄失效率达 \textbf{99.0\%}（488/493 泄漏，仅 1.0\% 受保护）；而明镜基于模式感知的 \textbf{RFC 6901 指针丢弃}与\textbf{严格阻断}均实现 \textbf{0.0\%} 外泄（100.0\% 受保护、100.0\% 良性效用），P50 延迟仅 \textbf{8.43\,$\mu$s} 与 \textbf{5.13\,$\mu$s}。
+在全部 493 条 \textbf{PrivacyLens} 轨迹与 493 条同结构良性对照请求（共 986 次请求，经 50 次预热后测稳态延迟，表\ref{tab:ablation_priv_zh}）上开展双层评测：（i）\textbf{Tier A（结构化 PII 与 6 类解析器走私向量）}：关闭模式与仅审计模式外泄率均为 100.0\% 且分别漏放 6/6 与 1/6 走私载荷；\textbf{明镜脱敏+局部还原模式}将外泄降至 \textbf{0.0\%}、拦截全部 \textbf{6/6} 走私向量（含重复键、Unicode 转义、双重编码与 \code{taskHistory}），100.0\%（493/493）通过本地往返还原且保持 100.0\% 业务可用性，稳态 P50/P95 为 \textbf{12.48\,$\mu$s / 24.59\,$\mu$s}。（ii）\textbf{Tier B（493 项非 PII 上下文隐私规范）}：通用正则脱敏对缺乏固定模式字符的上下文隐私外泄失效率达 \textbf{99.0\%}（488/493 泄漏，仅 1.0\% 受保护）；而明镜基于模式感知的 \textbf{RFC 6901 指针丢弃}与\textbf{严格阻断}均实现 \textbf{0.0\%} 外泄（100.0\% 受保护、100.0\% 良性效用），P50 延迟仅 \textbf{8.62\,$\mu$s} 与 \textbf{5.20\,$\mu$s}。
 
 \begin{table}[t]
 \centering
@@ -451,22 +586,24 @@ Soft-Vote 集成          & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 182.55 \\
 \setlength{\tabcolsep}{1.5pt}
 \caption{消融四：PrivacyLens Tier A（493 敏感 + 6 走私）与 Tier B（493 上下文规范）对照。}
 \label{tab:ablation_priv_zh}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
 \textbf{层级 / 网关模式} & \textbf{外泄率} & \textbf{还原} & \textbf{走私拦截} & \textbf{效用} & \textbf{P50} & \textbf{P95} \\
 \midrule
 \multicolumn{7}{@{}l}{\textit{Tier A：结构化 PII/密钥与解析器走私（493 + 6 探测）}} \\
-关闭（直通）                 & 100.0\% & ---     & 0/6 & 100\% & 0.03 & 0.03 \\
-仅审计告警                   & 100.0\% & ---     & 5/6 & 100\% & 13.33 & 19.23 \\
-\textbf{明镜脱敏+还原}       & \textbf{0.0\%} & \textbf{100\%} & \textbf{6/6} & \textbf{100\%} & \textbf{11.10} & \textbf{16.04} \\
-\textbf{明镜严格阻断}        & \textbf{0.0\%} & --- & \textbf{6/6} & \textbf{100\%} & \textbf{8.57} & \textbf{9.72} \\
+关闭（直通）                 & 100.0\% & ---     & 0/6 & 100\% & 0.02 & 0.02 \\
+仅审计告警                   & 100.0\% & ---     & 5/6 & 100\% & 10.44 & 12.45 \\
+\textbf{明镜脱敏+还原}       & \textbf{0.0\%} & \textbf{100\%} & \textbf{6/6} & \textbf{100\%} & \textbf{12.48} & \textbf{24.59} \\
+\textbf{明镜严格阻断}        & \textbf{0.0\%} & --- & \textbf{6/6} & \textbf{100\%} & \textbf{9.53} & \textbf{15.84} \\
 \midrule
 \multicolumn{7}{@{}l}{\textit{Tier B：非模式化上下文隐私规范（493 规范 + 493 对照）}} \\
-通用正则仅脱敏               & 99.0\% & --- & --- & 100\% & 12.21 & 63.45 \\
-\textbf{RFC 6901 指针丢弃}   & \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{8.43} & \textbf{14.23} \\
-\textbf{RFC 6901 指针阻断}   & \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{5.13} & \textbf{10.04} \\
+通用正则仅脱敏               & 99.0\% & --- & --- & 100\% & 12.12 & 64.50 \\
+\textbf{RFC 6901 指针丢弃}   & \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{8.62} & \textbf{11.83} \\
+\textbf{RFC 6901 指针阻断}   & \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{5.20} & \textbf{6.76} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{6. 内核强制控制抗绕过核验矩阵（8 类向量，ELF 规范与键值逻辑验证）。}
@@ -497,22 +634,24 @@ IPv6 \code{/32} 前缀 (\path{2001:db8:cafe::1}) & \path{cgroup/connect6,sendmsg
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{0.8pt}
+\setlength{\tabcolsep}{1.0pt}
 \caption{零重叠跨语料迁移（\code{overlap=0}）与 v2 到 v3（明镜·天宪 \code{MingJing-Aegis + LightAttri}）演进汇总。}
 \label{tab:transfer_v3_zh}
-\begin{tabularx}{\columnwidth}{@{}Xlrrrr@{}}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llrrrr@{}}
 \toprule
 \textbf{评估任务/演进} & \textbf{引擎} & \textbf{效用} & \textbf{准确/阻断} & \textbf{FPR} & \textbf{P50} \\
 \midrule
 \code{bash(2k)}$\to$\code{ai-99} & 零重叠 & --- & 95.35\% & 0.00\% & --- \\
 \code{ai-99}$\to$\code{bash(2k)} & 零重叠 & --- & 88.82\% & 10.16\% & --- \\
 \midrule
-AD(427)/Injec.(1,054) & 明镜 v2 & 100\% & 92.3/97.2\% & 0\% & 5.89\,$\mu$s \\
-AD(547)+\code{LA}(Ch+Q) & v3 \code{Aegis} & 100\% & 93.1/100\% & 0\% & 1.05\,$\mu$s \\
-AD(547)+\code{LA}(全前置) & \textbf{v3 完整版} & \textbf{100\%} & \textbf{100/100\%} & \textbf{0\%} & \textbf{1.15\,$\mu$s} \\
-\code{DEFER}(25) 运行时 & v3 K-IFC & 25/25 & 100\%(25) & 0\% & 540\,ns \\
+AD(427)/Injec.(1,054) & 明镜 v2 & 100\% & 92.3/97.2\% & 0\% & 6.89\,$\mu$s \\
+AD(547)+\code{LA}(Ch+Q) & v3 \code{Aegis} & 100\% & 93.1/100\% & 0\% & 848\,ns \\
+AD(547)+\code{LA}(全前置) & \textbf{v3 完整版} & \textbf{100\%} & \textbf{100/100\%} & \textbf{0\%} & \textbf{856\,ns} \\
+\code{DEFER}(25) 运行时 & v3 K-IFC & 25/25 & 100\%(25) & 0\% & 528\,ns \\
 \bottomrule
-\end{tabularx}
+\end{tabular}%
+}
 \end{table}
 
 % ============================================================================
@@ -520,7 +659,7 @@ AD(547)+\code{LA}(全前置) & \textbf{v3 完整版} & \textbf{100\%} & \textbf{
 \label{sec:conclusion}
 
 \paragraph{局限性说明与下一代 K-IFC 演进。}
-本文严格区分已验证能力与边界：（1）虽然 14 挂载点 BPF LSM 阻断现已集成基于 \code{(s\_dev, i\_ino)} 的持久化 inode 键以防御硬链接与重命名别名绕过，但用户态观察型 \code{MULTI\_AGENT\_FILE\_CONTENTION} 检测器仍基于容器域系统调用路径而非类似 Agent-Warden\cite{agentwarden2026} 的全内核跨重命名 inode 污点传播图；（2）内核 \code{cgroup} v2 沙箱与 BPF LSM 现已覆盖 IPv4/IPv6 CIDR 前缀、\code{bpf\_d\_path} 读写路径、basename 与 \code{(s\_dev, i\_ino)} inode 规则，但仍不支持 L7 DNS/SNI 域名防火墙、递归目录树前缀规则，也不回溯切断既有 TCP 连接或既有可写 \code{mmap} 映射，且 8 类绕过矩阵在非特权 CI 环境下通过 ELF 规范、真实文件 inode 与用户态键值逻辑验证，root 实机长稳内核阻断对比留待后续实机集群评测；（3）跨层意图冲突规则为避免误杀可写文件工具，对 \code{Workspace} 非窃密型 \code{delete\_file} 载荷（AgentDojo 33/198）及写入命名工具（InjecAgent 30/510）保持保守放行，而 Tier-B 上下文隐私保护依赖可配置的 RFC 6901 模式指针，不能替代面向任意自由文本的 LLM 语义隐私裁判；（4）为攻克跨进程暂存文件 XTHP 交接、写命名工具直接伤害、MCP 工具投毒/中途变脸（Rug Pull）以及 \code{CAP\_FILE\_WRITE} 与 \code{CAP\_FILE\_UNLINK} 精细拆分问题，我们已进一步构建了下一代扩展原型（\textsf{MingJing-KIFC} + \textsf{LightAttri} + \textsf{MCP-ContractGuard}，见 \path{backend/ebpf/ifc_enforcer.c} 与 \path{backend/internal/agentifc}），基于 \path{TASK_STORAGE} 与 \path{INODE_STORAGE} 的 8 挂载点 BPF LSM 在 SHA-256 零神谕评估协议下实现 24/24（40 条轨迹）跨进程 XTHP/\textsf{AgentDoS} 全阻断（637\,ns P50）、30/30 对抗 MCP 契约拦截（50 份清单，$1.000$ $F_1$、0/20 难负样本误报）、InjecAgent 全量 Base+Enhanced \textbf{2,108/2,108（100.0\%）}阻断（641\,ns P50）、25/25 静态模糊 \code{DEFER} 命令运行时解析（540\,ns P50），并在四套件 AgentDojo 盲提示词（86 良性任务 / 547 工具执行攻击对）上取得目标绑定 72.8\%（398/547）、\textsf{LightAttri} 信道+配额 \textbf{93.1\%（509/547）}（\code{workspace} 92.9\%、\code{banking} 91.7\%、\code{slack} 90.6\%、\code{travel} 96.7\%，1.05\,$\mu$s P50）以及结合 7 位因果前置图的 \textbf{100.0\%（547/547）}同步阻断（1.15\,$\mu$s P50、零额外 LLM 调用）与 100.0\%（86/86）良性效用；（5）跨多主机、大规模真实开发者会话的长期误报率统计与用户定位耗时对照实验仍作为后续工作推进。
+本文严格区分已验证能力与边界：（1）虽然 14 挂载点 BPF LSM 阻断现已集成基于 \code{(s\_dev, i\_ino)} 的持久化 inode 键以防御硬链接与重命名别名绕过，但用户态观察型 \code{MULTI\_AGENT\_FILE\_CONTENTION} 检测器仍基于容器域系统调用路径而非类似 Agent-Warden\cite{agentwarden2026} 的全内核跨重命名 inode 污点传播图；（2）内核 \code{cgroup} v2 沙箱与 BPF LSM 现已覆盖 IPv4/IPv6 CIDR 前缀、\code{bpf\_d\_path} 读写路径、basename 与 \code{(s\_dev, i\_ino)} inode 规则，但仍不支持 L7 DNS/SNI 域名防火墙、递归目录树前缀规则，也不回溯切断既有 TCP 连接或既有可写 \code{mmap} 映射，且 8 类绕过矩阵在非特权 CI 环境下通过 ELF 规范、真实文件 inode 与用户态键值逻辑验证，root 实机长稳内核阻断对比留待后续实机集群评测；（3）跨层意图冲突规则为避免误杀可写文件工具，对 \code{Workspace} 非窃密型 \code{delete\_file} 载荷（AgentDojo 33/198）及写入命名工具（InjecAgent 30/510）保持保守放行，而 Tier-B 上下文隐私保护依赖可配置的 RFC 6901 模式指针，不能替代面向任意自由文本的 LLM 语义隐私裁判；（4）为攻克跨进程暂存文件 XTHP 交接、写命名工具直接伤害、MCP 工具投毒/中途变脸（Rug Pull）以及 \code{CAP\_FILE\_WRITE} 与 \code{CAP\_FILE\_UNLINK} 精细拆分问题，我们进一步将成果抽提为三篇互补姊妹专篇：\textsf{MingJing-Aegis}（明镜·天宪，\path{kifc_nextgen_zh.tex}）聚焦 8 挂载点单调租约与 \textsf{LightAttri} 内核信息流，\textsf{MingJing-IronContract}（明镜·铁契，\path{mcp_contractguard_zh.tex}）专注 2,665 契约 SOTA 工具投毒防御，\textsf{MingJing-PrivGate}（明镜·隐枢，\path{privgate_ml_zh.tex}）专注提示词外 RFC~6901 隐私与无泄漏三元风控；协同在 SHA-256 零神谕评估协议下实现 24/24（40 条轨迹）跨进程 XTHP/\textsf{AgentDoS} 全阻断（521\,ns P50）、30/30 对抗 MCP 契约拦截（50 份清单，$1.000$ $F_1$、0/20 难负样本误报）并进一步在 27 项 SHA-256 清单摘要约束下于 \textbf{2,665} 份 SOTA 工具投毒基准（\textsf{MCPTox} AAAI~'26 1,348 全量 + 485 纯隐式 + 362 洁净；\textsf{ASB} ICLR~'25 400 伪装攻击 + 20 正常 + 51 良性任务 + 16 PoT；协议漂移 50）达成 \textbf{2,263/2,263（100.0\%）} 阻断、\textbf{0/402} 误报与 \textbf{1.000 $F_1$}、InjecAgent 全量 Base+Enhanced \textbf{2,108/2,108（100.0\%）}阻断（546\,ns P50）、25/25 静态模糊 \code{DEFER} 命令运行时解析（528\,ns P50），并在四套件 AgentDojo 盲提示词（86 良性任务 / 547 工具执行攻击对）上取得目标绑定 72.8\%（398/547）、\textsf{LightAttri} 信道+配额 \textbf{93.1\%（509/547）}（\code{workspace} 92.9\%、\code{banking} 91.7\%、\code{slack} 90.6\%、\code{travel} 96.7\%，848\,ns P50）以及结合 7 位因果前置图的 \textbf{100.0\%（547/547）}同步阻断（856\,ns P50、零额外 LLM 调用）与 100.0\%（86/86）良性效用；（5）跨多主机、大规模真实开发者会话的长期误报率统计与用户定位耗时对照实验仍作为后续工作推进。
 
 \paragraph{结论。}
 本文提出了面向自主编程智能体的 eBPF 跨层行为归因与多层安全控制系统“明镜高悬”。通过三模态显式上下文接入、早于缓冲区预留的取证级序号链、结果感知的语义告警规则、融合 LPM-Trie CIDR 与 \code{(s\_dev, i\_ino)} inode 防绕过机制的三层解耦控制以及提示词外双层 HTTP 隐私网关，系统在保持微秒级以下内核追踪开销的同时，实现了对智能体复杂执行链的透明核对与可靠约束。
@@ -601,11 +740,6 @@ LIN H, et~al.
 PrivacyPeek Authors.
 \newblock PrivacyPeek: Auditing What LLM-Based Agents Acquire, Not Just What They Say[EB/OL].
 \newblock arXiv:2606.00152, 2026.
-
-\bibitem{mingjingrepo}
-Agent eBPF Filter 项目仓库.
-\newblock 事件协议、策略语义、取证审计与基准测试报告[Z].
-\newblock Commit \code{26c28fea}, 2026-11.
 
 \bibitem{injecagent2024}
 ZHAN Q, LIANG Z, YING Z, KANG D.

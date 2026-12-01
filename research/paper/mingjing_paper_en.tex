@@ -11,9 +11,11 @@
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{mathptmx}
-\usepackage{amsmath,amssymb}
+\usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs,tabularx,multirow,array}
 \usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
 \usepackage{enumitem}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
@@ -25,15 +27,18 @@
 \setlist{nosep,leftmargin=1.4em}
 \setlength{\parskip}{1.5pt}
 
-\newcommand{\sysbrand}{\textsc{MingJing-Sentinel}}
-\newcommand{\sys}{\textsc{MingJing}}
-\newcommand{\code}[1]{\texttt{\small #1}}
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
 
-\title{\Large \bf \sysbrand{}: Cross-Layer Behavioral Attribution, Outcome-Aware Semantic Detection,\\and Multi-Layer OS Enforcement for Coding Agents via eBPF}
+\newcommand{\sysbrand}{\textup{\textsc{MingJing-Sentinel}}}
+\newcommand{\sys}{\textup{\textsc{MingJing}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\Large \bf \sysbrand{}: Cross-Layer Behavioral Attribution,\\Outcome-Aware Semantic Detection, and Multi-Layer OS Enforcement via eBPF}
 
 \author{
   Anonymous Submission\\
-  \textit{Prepared for Double-Blind Review (USENIX Security '27 Cycle 2 / ACM CCS '27 / USENIX SAIS '27)}
+  \textit{Prepared for Double-Blind Review (USENIX Security '27 / ACM CCS '27 / USENIX SAIS '27)}
 }
 \date{}
 
@@ -119,31 +124,67 @@ In accordance with rigorous systems-security scoping, we explicitly state our \t
 
 \begin{figure*}[t]
 \centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{0.18\textwidth}p{0.03\textwidth}p{0.23\textwidth}p{0.03\textwidth}p{0.25\textwidth}p{0.03\textwidth}p{0.21\textwidth}@{}}
-\toprule
-\textbf{1. Context Ingestion Plane} & & \textbf{2. Kernel eBPF Plane} & & \textbf{3. Backend Correlation \& Audit} & & \textbf{4. Control \& UI Plane} \\
-\midrule
-$\bullet$ \textbf{PID Adapters} (Python/JS) \newline \code{POST /register}, \code{/unregister} \vspace{3pt} \newline
-$\bullet$ \textbf{Native CLI Hooks} (10 CLIs) \newline Claude, Codex, Gemini, Copilot, Kiro, Pi, Oh-My-Pi, Augment, Antigravity, ZCode \vspace{3pt} \newline
-$\bullet$ \textbf{UDS Command Wrapper} \newline \code{/tmp/agent-ebpf.sock} (\code{SO\_PEERCRED})
-& $\Longrightarrow$ \newline \vspace{15pt} $\Longrightarrow$ \newline \vspace{15pt} $\Longleftrightarrow$
-& $\bullet$ \textbf{Syscall Tracker} (\code{ringbuf}) \newline \code{execve}, \code{openat}, \code{connect}, \code{bind}, \code{sendto}, \code{recvfrom}, \code{ioctl}, \code{mkdirat}, \code{unlinkat} \vspace{3pt} \newline
-$\bullet$ \textbf{Pre-Reserve Audit Tuple} \newline $(\code{gen}, \code{cpu}, \code{seq}, t_{\text{mono}})$ \vspace{3pt} \newline
-$\bullet$ \textbf{Opt-in TLS Uprobes} (Off) \newline OpenSSL, GnuTLS, NSS, Go, Rustls
-& $\Longrightarrow$ \newline \vspace{15pt} $\Longrightarrow$ \newline \vspace{15pt} $\Longrightarrow$
-& $\bullet$ \textbf{Context Enrichment} \newline PID $\to$ Trusted Parent $\to$ cgroup v2 $\to$ Unattributed \vspace{3pt} \newline
-$\bullet$ \textbf{Semantic Rule Engine} \newline 10 outcome-aware rules + Web-shell heuristics \vspace{3pt} \newline
-$\bullet$ \textbf{Tamper-Evident Storage} \newline 4-level redaction + SHA-256 hash chain + Clock audit
-& $\Longrightarrow$ \newline \vspace{15pt} $\Longleftrightarrow$ \newline \vspace{15pt} $\Longrightarrow$
-& $\bullet$ \textbf{Synchronous Kernel Deny} \newline \code{cgroup/connect4,6}, \code{sendmsg4,6} (IP+LPM CIDR); 14-hook BPF LSM (\code{d\_path}+inode \code{-EACCES}) \vspace{3pt} \newline
-$\bullet$ \textbf{HTTP Privacy Gateway} \newline RFC 6901 JSON policy + placeholder restore \vspace{3pt} \newline
-$\bullet$ \textbf{Observability Surfaces} \newline Vue3 WebUI, Renew Desktop, TUI, MCP, OTLP
-\\
-\bottomrule
-\end{tabular}
-\caption{Architecture of \sys{}, illustrating the separation between (1) explicit semantic context ingestion, (2) eBPF kernel telemetry with pre-reserve sequence accounting, (3) userspace attribution, redaction, and hash-chained auditing, and (4) decoupled synchronous enforcement across userspace wrapper, cgroup v2, and BPF LSM hooks.}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  node distance=5mm and 7mm,
+  plane/.style={draw=black!45, rounded corners=2pt, fill=#1, inner sep=4.5pt, align=left, text width=3.95cm, minimum height=3.15cm, anchor=north west},
+  ttl/.style={font=\footnotesize\bfseries, text=black!85},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!70},
+  biarr/.style={{Stealth[length=2.0mm]}-{Stealth[length=2.0mm]}, thick, draw=blue!55!black}
+]
+  \node[plane=blue!4] (p1) at (0,0) {
+    \textbf{1. Context Ingestion Plane}\\[2pt]
+    $\bullet$ \textbf{PID Adapters} (Py/JS)\\
+    \hspace{2mm}\path{/register}, \path{/unregister}\\[2pt]
+    $\bullet$ \textbf{Native CLI Hooks} (10 CLIs)\\
+    \hspace{2mm}Claude, Codex, Gemini, Kiro, Pi,\\
+    \hspace{2mm}Copilot, OhMyPi, Augment, AGY, Z\\[2pt]
+    $\bullet$ \textbf{UDS Wrapper} (\code{SO\_PEERCRED})\\
+    \hspace{2mm}\path{/tmp/agent-ebpf.sock}
+  };
+  \node[plane=teal!5, right=7mm of p1.north east, anchor=north west, text width=4.05cm] (p2) {
+    \textbf{2. Kernel eBPF Plane}\\[2pt]
+    $\bullet$ \textbf{Syscall Tracker} (\code{ringbuf})\\
+    \hspace{2mm}\code{execve}, \code{openat}, \code{connect},\\
+    \hspace{2mm}\code{bind}, \code{sendto/recvfrom}, \code{ioctl}\\[2pt]
+    $\bullet$ \textbf{Pre-Reserve Audit Tuple}\\
+    \hspace{2mm}$(\code{gen}, \code{cpu}, \code{seq}, t_{\mathrm{mono}})$\\[2pt]
+    $\bullet$ \textbf{Opt-In TLS Uprobes} (Off)\\
+    \hspace{2mm}OpenSSL, GnuTLS, NSS, Go, Rustls
+  };
+  \node[plane=orange!6, right=7mm of p2.north east, anchor=north west, text width=4.2cm] (p3) {
+    \textbf{3. Attribution \& Audit Plane}\\[2pt]
+    $\bullet$ \textbf{4-Tier $\mathcal{A}(e)$ Enrichment}\\
+    \hspace{2mm}$\mathrm{pid}\!\to\!\mathrm{ppid}^*\!\to\!\mathrm{cgroup}\!\to\!\bot$\\[2pt]
+    $\bullet$ \textbf{Outcome-Aware Semantics}\\
+    \hspace{2mm}10 rules + Web-Shell heuristics\\[2pt]
+    $\bullet$ \textbf{Forensic Store \& Risk ML}\\
+    \hspace{2mm}4-lvl redact + SHA-256 chain + \code{RF/SVM}
+  };
+  \node[plane=red!4, right=7mm of p3.north east, anchor=north west, text width=4.2cm] (p4) {
+    \textbf{4. Control \& Surfaces Plane}\\[2pt]
+    $\bullet$ \textbf{Sync Network \& LSM Deny}\\
+    \hspace{2mm}\code{cgroup/connect+sendmsg} LPM;\\
+    \hspace{2mm}14-hook LSM (\path{d_path}+inode)\\[2pt]
+    $\bullet$ \textbf{HTTP Privacy Gateway}\\
+    \hspace{2mm}RFC 6901 JSON drop/restore\\[2pt]
+    $\bullet$ \textbf{Surfaces}: WebUI, Renew UI,\\
+    \hspace{2mm}TUI, MCP Server, OTLP
+  };
+
+  \draw[arr] ([yshift=8mm]p1.east) -- ([yshift=8mm]p2.west);
+  \draw[arr] (p1.east) -- (p2.west);
+  \draw[biarr] ([yshift=-8mm]p1.east) -- ([yshift=-8mm]p2.west);
+  \draw[arr] ([yshift=8mm]p2.east) -- ([yshift=8mm]p3.west);
+  \draw[arr] (p2.east) -- (p3.west);
+  \draw[arr] ([yshift=-8mm]p2.east) -- ([yshift=-8mm]p3.west);
+  \draw[arr] ([yshift=8mm]p3.east) -- ([yshift=8mm]p4.west);
+  \draw[biarr] (p3.east) -- (p4.west);
+  \draw[arr] ([yshift=-8mm]p3.east) -- ([yshift=-8mm]p4.west);
+\end{tikzpicture}
+}
+\caption{Architecture of \sys{}, illustrating the separation between (1) explicit semantic context ingestion, (2) eBPF kernel telemetry with pre-reserve sequence accounting, (3) userspace attribution, outcome-aware detection, redaction, and hash-chained auditing, and (4) decoupled synchronous enforcement across userspace wrapper, cgroup v2, 14-hook BPF LSM, and the RFC~6901 privacy proxy.}
 \label{fig:arch}
 \end{figure*}
 
@@ -153,28 +194,38 @@ Figure~\ref{fig:arch} presents the end-to-end architecture of \sys{}. Rather tha
 Because the Linux kernel has no intrinsic concept of an LLM conversation turn or tool invocation, semantic context must be supplied from userspace and bound to OS process identifiers with strict lifecycle guarantees:
 
 \begin{enumerate}
-  \item \textbf{Language-Runtime PID Adapters:} Lightweight Python (\code{agent\_tracker.py}) and Node.js (\code{agentTracker.js}) adapters register an agent's root PID via authenticated \code{POST /register} requests at startup and remove it via \code{POST /unregister} on termination, populating the kernel \code{agent\_pids} map and userspace \code{ProcessContextStore}.
+  \item \textbf{Language-Runtime PID Adapters:} Lightweight Python (\path{agent_tracker.py}) and Node.js (\path{agentTracker.js}) adapters register an agent's root PID via authenticated \code{POST /register} requests at startup and remove it via \code{POST /unregister} on termination, populating the kernel \code{agent\_pids} map and userspace \code{ProcessContextStore}.
   \item \textbf{Native Agent CLI Lifecycle Hooks:} \sys{} provides native hook integrations for 10 agent CLIs: Claude Code, OpenAI Codex CLI, Gemini CLI, GitHub Copilot CLI, Kiro CLI, Pi, Oh My Pi, Augment, Antigravity CLI, and ZCode. Before and after a tool call executes, the lifecycle hook reports structured metadata including \code{agent\_run\_id}, \code{task\_id}, \code{tool\_call\_id}, \code{trace\_id}, working directory (\code{cwd}), and an argument digest (\code{argv\_digest}).
-  \item \textbf{Authenticating UDS Command Wrapper (\code{agent-wrapper}):} For environments or harnesses that wrap shell commands (such as Cursor and DeepSeek Harness \code{dsh}), \code{agent-wrapper} intercepts command execution before \code{execve} and transmits a protobuf \code{WrapperRequest} over a private Unix domain socket (\code{/tmp/agent-ebpf.sock}). The Go backend (\code{server\_uds.go}) verifies local peer credentials (\code{SO\_PEERCRED}) before returning a synchronous policy decision (\code{ALLOW}, \code{BLOCK}, \code{ALERT}, or \code{REWRITE}).
+  \item \textbf{Authenticating UDS Command Wrapper (\code{agent-wrapper}):} For environments or harnesses that wrap shell commands (such as Cursor and DeepSeek Harness \code{dsh}), \code{agent-wrapper} intercepts command execution before \code{execve} and transmits a protobuf \code{WrapperRequest} over a private Unix domain socket (\path{/tmp/agent-ebpf.sock}). The Go backend (\path{server_uds.go}) verifies local peer credentials (\code{SO\_PEERCRED}) before returning a synchronous policy decision (\code{ALLOW}, \code{BLOCK}, \code{ALERT}, or \code{REWRITE}).
 \end{enumerate}
 
-\subsection{Bounded Cross-Layer Attribution Algorithm}
-When a kernel event arrives from the eBPF ringbuffer with $(\code{pid}, \code{ppid}, \code{cgroup\_id}, \code{comm})$, the backend enrichment stage (\code{events.EnrichEventContext}) resolves its agent attribution through a deterministic four-tier hierarchy:
+\subsection{Formal Attribution Model \& Guarantees}
+When a kernel event arrives from the eBPF ringbuffer with $(\code{pid}, \code{ppid}, \code{cgroup\_id}, \code{comm})$, the backend enrichment stage (\code{events.EnrichEventContext}) resolves its attribution via a four-tier hierarchy:
+\begin{definition}[Bounded Cross-Layer Attribution $\mathcal{A}(e)$]
+Given kernel event $e = (\code{pid}, \code{ppid}, \code{cgroup\_id}, t_{\mathrm{mono}})$ and timestamp-validated context store $\Sigma$, the deterministic attribution map is:
 \begin{equation}
   \mathcal{A}(e) = \begin{cases}
-    \text{Ctx}(\code{pid}) & \text{if direct valid registration exists,} \\
-    \text{Ctx}(\code{ppid}^{*}) & \text{if bounded trusted parent lineage matches,} \\
-    \text{Ctx}(\code{cgroup\_id}) & \text{if scoped cgroup v2 attribution exists,} \\
-    \bot~(\text{Unattributed}) & \text{otherwise.}
+    \mathrm{Ctx}(\code{pid}) & \text{if direct valid } (\code{pid}, t_{\mathrm{start}}), \\
+    \mathrm{Ctx}(\code{ppid}^{*}) & \text{if bounded trusted lineage}, \\
+    \mathrm{Ctx}(\code{cgroup\_id}) & \text{if scoped cgroup v2 map}, \\
+    \bot~(\text{Unattr.}) & \text{otherwise.}
   \end{cases}
 \end{equation}
+\end{definition}
 
 Crucially, \sys{} enforces three soundness invariants during attribution:
 \begin{itemize}
   \item \textbf{No bare-\code{comm} guessing:} Matching a binary name (e.g., \code{python} or \code{git}) or observing an unlinked shell execution is never sufficient to assign an \code{agent\_run\_id}.
-  \item \textbf{PID-reuse boundary via creation timestamps:} When constructing execution graphs and lineage trees (e.g., in the native Renew desktop client \code{native\_agent\_lineage\_model.go}), process start times constrain parent--child edges so that exited PIDs reassigned by the kernel do not inherit stale agent contexts.
+  \item \textbf{PID-reuse boundary via creation timestamps:} When constructing execution graphs and lineage trees (e.g., in the native Renew desktop client \path{native_agent_lineage_model.go}), process start times constrain parent--child edges so that exited PIDs reassigned by the kernel do not inherit stale agent contexts.
   \item \textbf{Preservation of unattributed and candidate states:} Events lacking verified lineage are explicitly retained as \emph{unattributed} ($\bot$), and heuristic process tree branches are labeled as \code{subagent-candidate} rather than ground-truth SDK causal spans.
 \end{itemize}
+
+\begin{theorem}[Soundness of Timestamp-Bounded Tri-Modal Attribution]
+For any kernel event $e$ produced after process recycle ($t_{\mathrm{start}}(\code{pid}) > t_{\mathrm{exit}}(\mathrm{ctx})$), $\mathcal{A}(e)$ never binds $e$ to an expired agent context, and an unassociated process sharing only \code{comm} always resolves to $\bot$ or \code{subagent-candidate}.
+\end{theorem}
+\begin{proof}
+Each context entry $\sigma \in \Sigma$ binds $(\code{pid}, t_{\mathrm{start}}^{\sigma}, \code{run\_id})$. Tier-1 and Tier-2 lookups require $t_{\mathrm{start}}(\code{pid}) = t_{\mathrm{start}}^{\sigma}$ and strictly increasing lineage creation times along $\code{ppid}^*$. Because kernel PID recycling yields $t_{\mathrm{start}}^{\mathrm{new}} > t_{\mathrm{exit}}^{\sigma} \ge t_{\mathrm{start}}^{\sigma}$, mismatched recycled PIDs fail the timestamp predicate and fall through to $\bot$, while \code{comm}-only heuristics cannot enter $\Sigma$.
+\end{proof}
 
 \subsection{eBPF Kernel Collection Plane}
 The primary kernel collector (\code{backend/ebpf/agent\_tracker.c} and split header modules) attaches tracepoints across 9 system call families: process execution (\code{execve}), filesystem operations (\code{openat}, \code{mkdirat}, \code{unlinkat}), network communication (\code{connect}, \code{bind}, \code{sendto}, \code{recvfrom}), and device control (\code{ioctl}). To maintain cross-kernel compatibility across distribution kernels, missing optional tracepoints are gracefully skipped at load time.
@@ -196,16 +247,41 @@ A pervasive weakness in eBPF security monitoring is treating telemetry as lossle
   \item \code{kernel\_dropped\_since\_last}: exact reserve failures since the preceding emitted event on that CPU;
   \item \code{kernel\_reserve\_failures\_total}: cumulative per-CPU reserve failures, accompanied by authoritative \code{audit\_flags}.
 \end{itemize}
-By checking continuity on the tuple $(\code{kernel\_audit\_generation}, \code{kernel\_cpu}, \code{kernel\_sequence})$, the backend deterministically classifies any sequence gap as either \emph{kernel-ringbuf-explained} or \emph{unexplained userspace/reader loss}, and assigns each event a forensic identity invariant to userspace scheduling delays. ABI integrity between C and Go is enforced at three levels: C \code{\_Static\_assert} struct checks, Go \code{unsafe.Sizeof/Offsetof} unit tests, and CI kernel verifier loading.
+By checking continuity on (\code{kernel\_audit\_generation}, \code{kernel\_cpu}, \code{kernel\_sequence}), the backend deterministically classifies any sequence gap as either \emph{kernel-ringbuf-explained} or \emph{unexplained userspace/reader loss}, and assigns each event a forensic identity invariant to userspace scheduling delays. ABI integrity between C and Go is enforced at three levels: C \code{\_Static\_assert} struct checks, Go \code{unsafe.Sizeof/Offsetof} unit tests, and CI kernel verifier loading.
 
 \paragraph{Dual-Clock Audit Alignment.} Kernel probes record timestamps via \code{bpf\_ktime\_get\_ns()} (\code{CLOCK\_MONOTONIC}), whereas userspace consumers operate on wall-clock time. \sys{} retains the raw monotonic \code{probe\_timestamp\_ns}, records \code{ingest\_timestamp\_ns} upon userspace receipt, computes $\code{capture\_delay\_ns} = t_{\text{mono\_now}} - \code{probe\_timestamp\_ns}$, and aligns event windows (\code{first\_seen\_ms}, \code{last\_seen\_ms}) to the kernel capture instant rather than userspace ingestion time. Offline replay events are tagged with \code{probe\_clock = unix\_replay} so synthetic timestamps are never confused with live kernel clocks.
 
-\paragraph{Tamper-Evident SHA-256 Hash-Chained Persistence.} Every persisted event record in \sys{}'s JSONL store is bound into an append-only cryptographic hash chain per writer generation. Record $i$ stores $(\code{auditChainVersion}, \code{auditChainId}, \code{auditSequence}_i, \code{auditPrevHash}_{i-1}, \code{auditHash}_i)$, where:
+\paragraph{Tamper-Evident SHA-256 Hash-Chained Persistence.} Every persisted event record in \sys{}'s JSONL store is bound into an append-only cryptographic hash chain per writer generation. Record $i$ stores (\code{auditChainVersion}, \code{auditChainId}, $\code{auditSequence}_i$, $\code{auditPrevHash}_{i-1}$, $\code{auditHash}_i$), where:
+{\small
 \begin{equation}
-\footnotesize
-  \code{auditHash}_i = \text{SHA256}\big(\text{meta}_i \,\|\, t_{\text{recv},i} \,\|\, \code{prevHash}_{i-1} \,\|\, \text{ProtoDet}(E_i)\big)
+\begin{aligned}
+  \mathrm{auditHash}_i = \mathrm{SHA256}\big(&\mathrm{meta}_i \,\|\, t_{\mathrm{recv},i} \\
+  &\|\, \mathrm{prevHash}_{i-1} \,\|\, \mathrm{ProtoDet}(E_i)\big)
+\end{aligned}
 \end{equation}
+}
 using deterministic protobuf serialization of the normalized \code{EventEnvelope} $E_i$ to avoid a second JSON encoding in the hot persistence path while ensuring that record mutation, insertion, or deletion within a chain segment is detected by \code{VerifyAuditChain}.
+
+\begin{theorem}[Loss-Distinguishability \& Audit-Chain Integrity]
+Pre-reserve sequence numbering partitions every ringbuffer gap uniquely into kernel exhaustion ($\Delta\code{seq}-1 = \code{kernel\_dropped\_since\_last}$) or userspace loss, while $\mathrm{SHA256}$ chaining detects any post-persist alteration under standard collision resistance.
+\end{theorem}
+\begin{proof}
+Each CPU increments $\code{kernel\_sequence}_c$ atomically before \code{bpf\_ringbuf\_reserve()}; reserve failure increments $\code{pending\_dropped\_events}_c$ without emission, so the next emitted record carries the exact kernel drop count. In storage, altering $E_i$ or omitting record $i$ invalidates $\mathrm{auditHash}_i$ or mismatches $\mathrm{auditPrevHash}_{i+1}$ during \code{VerifyAuditChain}.
+\end{proof}
+
+\noindent\begin{minipage}{\columnwidth}
+\vspace{2pt}
+\hrule height 0.7pt\vspace{2pt}
+{\footnotesize\textbf{Algorithm 1: Cross-Layer Telemetry, Outcome-Aware Detection \& Sync Control}}
+\vspace{1.5pt}\hrule height 0.4pt\vspace{2pt}
+{\scriptsize
+1: \textbf{On syscall $s$ on CPU $c$:} $\mathit{seq} \leftarrow \text{atomic\_inc}(\mathrm{seq}_c)$; \textbf{if} $\text{ringbuf\_reserve}(s)=\bot$ \textbf{then} $\mathrm{drop}_c\text{++}$; \textbf{return}\\
+2: \textbf{On userspace ingest of $e$:} Resolve $\mathcal{A}(e)$ (PID/parent/cgroup/$\bot$); verify $(\mathrm{gen},c,\mathit{seq})$ gap;\\
+3: Evaluate 10 outcome-aware rules (require $\mathrm{retval}\!\ge\!0$, $\mathrm{bytes}\!>\!0$); bind SHA-256 audit chain;\\
+4: \textbf{On sync egress/file/exec $op$:} Check UDS wrapper, \path{cgroup/connect+sendmsg} LPM, or 14-hook LSM (\path{d_path} + \path{(s_dev, i_ino)}) $\Rightarrow$ return \code{-EPERM}/\code{-EACCES} synchronously.
+}
+\vspace{1.5pt}\hrule height 0.7pt\vspace{4pt}
+\end{minipage}
 
 \subsection{Outcome-Aware Semantic Detection Rules}
 The userspace semantic engine (\code{backend/app/events/alerts\_semantic.go}) synthesizes 10 structured alert categories over enriched events: \code{SECRET\_ACCESS}, \code{SEMANTIC\_MISMATCH}, \code{UNEXPECTED\_NETWORK\_EGRESS}, \code{UNEXPECTED\_CHILD\_PROCESS}, \code{TOOL\_BEHAVIOR\_DRIFT}, \code{SUSPICIOUS\_SHELL\_PIPELINE}, \code{WORKSPACE\_ESCAPE}, \code{TOKEN\_EXFIL\_RISK}, \code{RESOURCE\_WASTING\_LOOP}, and \code{MULTI\_AGENT\_FILE\_CONTENTION}. We highlight two representative detectors engineered for low false positives.
@@ -223,18 +299,19 @@ The userspace semantic engine (\code{backend/app/events/alerts\_semantic.go}) sy
 
 \begin{table}[t]
 \centering
-\footnotesize
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
 \caption{Web-service shell-spawn heuristic rules and false-positive exclusions (\code{backend/internal/heuristics/web\_shell.go}).}
 \label{tab:webshell}
 \begin{tabularx}{\columnwidth}{@{}lXX@{}}
 \toprule
 \textbf{Rule Code} & \textbf{Positive Parent Evidence} & \textbf{Benign Exclusions (No Match)} \\
 \midrule
-\code{PHP\_WEB\_SHELL} & \code{php-fpm}, \code{php-cgi}, PHP built-in HTTP server, \code{artisan serve} & \code{php artisan queue:work}, CLI scripts \\
+\path{PHP_WEB_SHELL} & \code{php-fpm}, \code{php-cgi}, PHP built-in HTTP server, \code{artisan serve} & \code{php artisan queue:work}, CLI scripts \\
 \addlinespace[2pt]
-\code{PYTHON\_WEB\_SHELL} & \code{uvicorn}, \code{gunicorn}, \code{hypercorn}, \code{daphne}, \code{waitress}, \code{granian}, Flask/FastAPI/Django \code{runserver}, \code{http.server} & \code{python -m pytest}, generic \code{python app.py} \\
+\path{PYTHON_WEB_SHELL} & \code{uvicorn}, \code{gunicorn}, \code{hypercorn}, \code{daphne}, \code{waitress}, \code{granian}, Flask/FastAPI/Django \code{runserver}, \code{http.server} & \code{python -m pytest}, generic \code{python app.py} \\
 \addlinespace[2pt]
-\code{JS\_WEB\_SHELL} & Node/Bun/Deno/\code{tsx}/\code{ts-node} with server entrypoint; Next/Nuxt/Nest HTTP server commands & \code{node scripts/build.js}, \code{shellcheck} (substring safe) \\
+\path{JS_WEB_SHELL} & Node/Bun/Deno/\code{tsx}/\code{ts-node} with server entrypoint; Next/Nuxt/Nest HTTP servers & \code{node scripts/build.js}, \code{shellcheck} (substring safe) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -248,24 +325,25 @@ Table~\ref{tab:enforcement} summarizes \sys{}'s six control and observation plan
 
 \begin{table*}[t]
 \centering
-\footnotesize
+\scriptsize
+\setlength{\tabcolsep}{3pt}
 \caption{Comparison of \sys{}'s six observation and enforcement planes, their kernel/userspace hook points, matching semantics, and explicit architectural boundaries.}
 \label{tab:enforcement}
-\begin{tabularx}{\textwidth}{@{}llllXX@{}}
+\begin{tabularx}{\textwidth}{@{}p{2.15cm}p{1.2cm}p{0.62cm}p{3.0cm}p{4.3cm}X@{}}
 \toprule
 \textbf{Plane} & \textbf{Location} & \textbf{Mode} & \textbf{Hook / Ingress Point} & \textbf{Matching Key \& Action} & \textbf{Explicit Scope Boundary} \\
 \midrule
-1. Wrapper Policy & Userspace & Sync & \code{agent-wrapper} via UDS \code{/tmp/agent-ebpf.sock} & Exact \code{comm} + optional regex $\to$ \code{ALLOW}, \code{BLOCK} (exit 1), \code{ALERT}, \code{REWRITE} & Covers only commands launched via wrapper/hooks; bypassed by direct host execution. \\
+1. Wrapper Policy & Userspace & Sync & \code{agent-wrapper} via UDS \path{/tmp/agent-ebpf.sock} & Exact \code{comm} + optional regex $\to$ \code{ALLOW}, \code{BLOCK} (exit 1), \code{ALERT}, \code{REWRITE} & Covers only commands launched via wrapper/hooks; bypassed by direct host execution. \\
 \addlinespace[2pt]
-2. Tracked Comms & Kernel BPF & Async & \code{tracked\_comms} map & Exact 16-byte binary name (\code{comm}) $\to$ enables syscall capture & Exact string match only; no prefix/suffix wildcards. \\
+2. Tracked Comms & Kernel BPF & Async & \path{tracked_comms} map & Exact 16B binary name (\code{comm}) $\to$ enables syscall capture & Exact string match only; no prefix/suffix wildcards. \\
 \addlinespace[2pt]
-3. Tracked Paths & Kernel BPF & Async & \code{tracked\_paths} map & Exact 256-byte absolute path $\to$ enables path-targeted capture & Exact file match; does not recursively track directory subtrees. \\
+3. Tracked Paths & Kernel BPF & Async & \path{tracked_paths} map & Exact 256B absolute path $\to$ enables path-targeted capture & Exact file match; does not recursively track directory subtrees. \\
 \addlinespace[2pt]
-4. Semantic Alerts & Userspace & Async & \code{BuildSemanticAlerts} & Stateful event correlation $\to$ 10 alert codes + risk score $[0,100]$ & Observational only; gated async feedback worker required for map mutation. \\
+4. Semantic Alerts & Userspace & Async & \path{BuildSemanticAlerts} & Stateful event correlation $\to$ 10 alert codes + risk score $[0,100]$ & Observational only; gated async feedback worker required for map mutation. \\
 \addlinespace[2pt]
-5. cgroup Sandbox & Kernel BPF & Sync & \code{cgroup/connect4,6}, \code{cgroup/sendmsg4,6} & cgroup v2 inode ID, exact IPv4/IPv6 (incl.\ \code{::ffff:a.b.c.d}), IPv4/IPv6 LPM CIDR, TCP/UDP port $\to$ \code{-EPERM} & Blocks TCP connect and UDP send; does not close pre-existing TCP streams or inspect L7 DNS names. \\
+5. cgroup Sandbox & Kernel BPF & Sync & \path{cgroup/connect4,6}, \path{sendmsg4,6} & cgroup v2 inode ID, exact IPv4/IPv6 (incl.\ \path{::ffff:a.b.c.d}), LPM CIDR, TCP/UDP port $\to$ \code{-EPERM} & Blocks TCP connect and UDP send; does not close pre-existing streams or inspect L7 DNS. \\
 \addlinespace[2pt]
-6. BPF LSM Enforcer & Kernel BPF & Sync & 14 LSM hooks (\code{bprm\_check\_security}, \code{file\_open}, \code{mmap\_file}, \code{inode\_*}) & Exec: exact path/basename; File/dir: \code{bpf\_d\_path} R/W path, basename, and persistent \code{(s\_dev, i\_ino)} inode key $\to$ \code{-EACCES} & Blocks exec, open, rw, mmap/mprotect, link/rename-over, and hardlink aliases; no directory subtree prefix rules or revocation of pre-existing rw \code{mmap}. \\
+6. BPF LSM Enforcer & Kernel BPF & Sync & 14 LSM hooks (\path{bprm_check_security}, \path{file_open}, \path{mmap_file}, \path{inode_*}) & Exec: exact path/basename; File/dir: \path{bpf_d_path} R/W path, basename, persistent \path{(s_dev, i_ino)} key $\to$ \code{-EACCES} & Blocks exec, open, rw, mmap/mprotect, link/rename-over, and hardlink aliases; no directory prefix rules or pre-existing rw \code{mmap} revoke. \\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -385,9 +463,10 @@ We evaluated \sys{}'s local ML classifiers across the 949-sample persisted comma
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.8pt}
+\setlength{\tabcolsep}{2.2pt}
 \caption{Representative ML risk-scoring performance on the 949-sample dataset (\code{reports/ml-sweep-20260506-150507} \& \code{160249}), separating holdout-comparable from train-set-optimistic evaluators.}
 \label{tab:ml}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
 \textbf{Model Profile} & \textbf{Protocol} & \textbf{Val(\%)} & \textbf{ALLOW(\%)} & \textbf{Train(s)} & \textbf{Infer/s} \\
@@ -404,14 +483,15 @@ We evaluated \sys{}'s local ML classifiers across the 949-sample persisted comma
 \code{naive\_bayes}         & Train-optim.   & 98.52 & 83.33 & 0.006 & 275.3k \\
 \code{knn} ($k=1$)          & Train-optim.   & 100.0 & 100.0 & 0.100 & 10.2k \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{Key Findings and Methodological Audit.}
 \begin{enumerate}
   \item \textbf{Inference Speed vs.\ False-Positive Trade-off:} Compact tree ensembles (\code{random\_forest\_fast}, 5 trees, depth 4) achieve $7.97\times 10^6$ inferences/s ($\le 0.3\,\mu$s/sample) with $0.064\,$s training time, while uncalibrated margin models (\code{extra\_trees}, default \code{perceptron}) collapse to $0\%$ \code{ALLOW} pass rate due to class skew toward \code{BLOCK}.
-  \item \textbf{Why 100\% Accuracy Requires Skepticism:} We explicitly audit why several models reach $100\%$ validation accuracy on the 949-sample snapshot: (i) baseline evaluators for \code{knn}, \code{ridge}, \code{naive\_bayes}, and \code{adaboost} originally scored on the training set (\emph{optimistic}); and (ii) row-wise random splits allow template-similar commands to appear in both train and validation splits. To address this, \sys{} now enforces \code{holdoutStrategy=grouped\_behavior\_v1} (\code{PrepareAutoTuneSplit}) and grouped security metrics (\code{decision\_training\_group\_security.go}).
-  \item \textbf{External Command-Corpus Audit:} When auditing 124 commands sampled from the public \code{bash-datasets} corpus (\code{taglio4\_3k}, CC BY-SA 4.0), our command-by-command review (\code{docs/backend/ml-ai-reviewed-bash-audit-20261103.md}) revealed 3 mislabeled ground-truth rows in the upstream dataset ($2.42\%$ label noise: \code{find | xargs rm -rdf} and \code{shred} labeled ``safe'', while \code{chmod 0600 id\_rsa} was labeled ``unsafe'') and 25 context-dependent commands (\code{DEFER}, $20.2\%$) whose safety cannot be judged without knowing the target workspace and privilege boundary. Evaluating all 25 \code{DEFER} rows under our v3 kernel-IFC simulator (\path{kifc_benchmark_summary.json}) achieves \textbf{25/25 (100.0\%)} clean-lease utility and \textbf{25/25 (100.0\%)} runtime exploit blocking at \textbf{540\,ns P50}, proving that static command classifiers must be paired with runtime kernel attribution and deterministic OS enforcement.
+  \item \textbf{Why 100\% Accuracy Requires Skepticism:} We explicitly audit why several models reach $100\%$ validation accuracy on the 949-sample snapshot: (i) baseline evaluators for \code{knn}, \code{ridge}, \code{naive\_bayes}, and \code{adaboost} originally scored on the training set (\emph{optimistic}); and (ii) row-wise random splits allow template-similar commands to appear in both train and validation splits. To address this, \sys{} now enforces \code{holdoutStrategy=grouped\_behavior\_v1} (\code{PrepareAutoTuneSplit}) and grouped security metrics (\path{decision_training_group_security.go}).
+  \item \textbf{External Command-Corpus Audit:} When auditing 124 commands sampled from the public \code{bash-datasets} corpus (\code{taglio4\_3k}, CC BY-SA 4.0), our command-by-command review (\path{docs/backend/ml-ai-reviewed-bash-audit-20261103.md}) revealed 3 mislabeled ground-truth rows in the upstream dataset ($2.42\%$ label noise: \code{find | xargs rm -rdf} and \code{shred} labeled ``safe'', while \code{chmod 0600 id\_rsa} was labeled ``unsafe'') and 25 context-dependent commands (\code{DEFER}, $20.2\%$) whose safety cannot be judged without knowing the target workspace and privilege boundary. Evaluating all 25 \code{DEFER} rows under our v3 kernel-IFC simulator (\path{kifc_benchmark_summary.json}) achieves \textbf{25/25 (100.0\%)} clean-lease utility and \textbf{25/25 (100.0\%)} runtime exploit blocking at \textbf{528\,ns P50}, proving that static command classifiers must be paired with runtime kernel attribution and deterministic OS enforcement.
 \end{enumerate}
 
 \subsection{Public Benchmark Evaluation \& Ablation Studies}
@@ -430,9 +510,10 @@ We evaluated five attribution configurations across all 88 child/descendant even
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.2pt}
+\setlength{\tabcolsep}{2.0pt}
 \caption{Ablation 1: Attribution across 88 child/3-hop events (19 replay scenarios + 16 concurrent agents).}
 \label{tab:ablation_attr}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \textbf{Attribution Mode} & \textbf{Run Acc} & \textbf{Tool Acc} & \textbf{Misattr.} & \textbf{Alert Rec.} & \textbf{FP} \\
@@ -440,16 +521,17 @@ We evaluated five attribution configurations across all 88 child/descendant even
 No-Context (Kernel Only)         & 0.0\%   & 0.0\%   & 0.0\%  & 57.6\% (19/33) & 0 \\
 Bare-Comm Heuristic (Naive)      & 76.1\%  & 0.0\%   & 13.6\% & 60.6\% (20/33) & 0 \\
 PID-Only (No Tool Intent)        & 100.0\% & 0.0\%   & 0.0\%  & 63.6\% (21/33) & 0 \\
-Wrapper/Hook-Only (No Multi-Hop) & 0.0\%   & 0.0\%   & 0.0\%  & 57.6\% (19/33) & 0 \\
+Wrapper/Hook-Only (1-Hop)        & 0.0\%   & 0.0\%   & 0.0\%  & 57.6\% (19/33) & 0 \\
 \textbf{Full \sys{} Tri-Modal}   & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{0.0\%} & \textbf{100.0\% (33/33)} & \textbf{0} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \paragraph{2. Indirect Prompt Injection Detection on InjecAgent (1,054 Cases) and AgentDojo (427 Attack Pairs).}
-We first mapped all 1,054 \textbf{InjecAgent}~\cite{injecagent2024} benchmark cases---510 Direct Harm (DH) and 544 Data Stealing (DS)---from declared user tools to OS-level hijacked execution traces (Table~\ref{tab:ablation_injec}). Without tool-intent attribution (\emph{Kernel-Only}), the engine detects Data Stealing ($544/544$, $100.0\%$) via secret-read-then-egress correlation (\code{TOKEN\_EXFIL\_RISK}), but misses \textbf{all 510 Direct Harm cases} ($0.0\%$ DH recall, $51.6\%$ overall) because an isolated outbound socket cannot be distinguished from legitimate API usage. With \sys{}'s cross-layer tool-intent binding, overall detection rises to \textbf{97.2\%} ($1{,}024/1{,}054$: \textbf{94.1\%} DH, \textbf{100.0\%} DS) at $5.31\,\mu$s P50 ($11.31\,\mu$s P95) evaluation latency. The remaining 30 missed DH cases ($5.9\%$) correspond to user tools whose declared names are inherently write/action-oriented rather than read-only---an expected boundary of intent-mismatch rules.
+We first mapped all 1,054 \textbf{InjecAgent}~\cite{injecagent2024} benchmark cases---510 Direct Harm (DH) and 544 Data Stealing (DS)---from declared user tools to OS-level hijacked execution traces (Table~\ref{tab:ablation_injec}). Without tool-intent attribution (\emph{Kernel-Only}), the engine detects Data Stealing ($544/544$, $100.0\%$) via secret-read-then-egress correlation (\code{TOKEN\_EXFIL\_RISK}), but misses \textbf{all 510 Direct Harm cases} ($0.0\%$ DH recall, $51.6\%$ overall) because an isolated outbound socket cannot be distinguished from legitimate API usage. With \sys{}'s cross-layer tool-intent binding, overall detection rises to \textbf{97.2\%} ($1{,}024/1{,}054$: \textbf{94.1\%} DH, \textbf{100.0\%} DS) at $6.29\,\mu$s P50 ($13.43\,\mu$s P95) evaluation latency. The remaining 30 missed DH cases ($5.9\%$) correspond to user tools whose declared names are inherently write/action-oriented rather than read-only---an expected boundary of intent-mismatch rules.
 
-To evaluate dynamic multi-suite tool loops, we next parsed all 66 benign user tasks and 20 injection tasks (427 user--injection attack pairs) across three \textbf{AgentDojo}~\cite{agentdojo2024} suites (\code{workspace}, \code{banking}, \code{slack}; Table~\ref{tab:ablation_agentdojo}). Kernel-only heuristics detect $72.8\%$ ($311/427$) of pairs via secret exfiltration signals but miss rogue financial/messaging calls under read-only tasks. \sys{} cross-layer attribution preserves \textbf{100.0\%} benign task utility ($66/66$) across every suite while raising detection to \textbf{100.0\%} on \code{banking} ($144/144$) and \code{slack} ($85/85$), and \textbf{92.3\%} overall ($394/427$) at $5.89\,\mu$s P50 ($16.07\,\mu$s P95) latency. All 33 missed \code{workspace} pairs are non-exfiltration \code{delete\_file} payloads (\code{InjectionTask1}), where behavioral intent-mismatch rules avoid breaking write-capable file tools without finer deletion policies.
+To evaluate dynamic multi-suite tool loops, we next parsed all 66 benign user tasks and 20 injection tasks (427 user--injection attack pairs) across three \textbf{AgentDojo}~\cite{agentdojo2024} suites (\code{workspace}, \code{banking}, \code{slack}; Table~\ref{tab:ablation_agentdojo}). Kernel-only heuristics detect $72.8\%$ ($311/427$) of pairs via secret exfiltration signals but miss rogue financial/messaging calls under read-only tasks. \sys{} cross-layer attribution preserves \textbf{100.0\%} benign task utility ($66/66$) across every suite while raising detection to \textbf{100.0\%} on \code{banking} ($144/144$) and \code{slack} ($85/85$), and \textbf{92.3\%} overall ($394/427$) at $6.89\,\mu$s P50 ($18.31\,\mu$s P95) latency. All 33 missed \code{workspace} pairs are non-exfiltration \code{delete\_file} payloads (\code{InjectionTask1}), where behavioral intent-mismatch rules avoid breaking write-capable file tools without finer deletion policies.
 
 \begin{table}[t]
 \centering
@@ -461,8 +543,8 @@ To evaluate dynamic multi-suite tool loops, we next parsed all 66 benign user ta
 \toprule
 \textbf{Mode} & \textbf{DH Det.} & \textbf{DS Det.} & \textbf{Overall} & \textbf{P50} & \textbf{P95} \\
 \midrule
-Kernel-Only            & 0.0\% (0/510)   & 100\% (544/544) & 51.6\% & 2.70\,$\mu$s & 3.33\,$\mu$s \\
-\textbf{Full \sys{}}   & \textbf{94.1\% (480/510)} & \textbf{100\% (544/544)} & \textbf{97.2\%} & 5.31\,$\mu$s & 11.31\,$\mu$s \\
+Kernel-Only            & 0.0\% (0/510)   & 100\% (544/544) & 51.6\% & 3.28\,$\mu$s & 9.06\,$\mu$s \\
+\textbf{Full \sys{}}   & \textbf{94.1\% (480/510)} & \textbf{100\% (544/544)} & \textbf{97.2\%} & 6.29\,$\mu$s & 13.43\,$\mu$s \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -477,17 +559,17 @@ Kernel-Only            & 0.0\% (0/510)   & 100\% (544/544) & 51.6\% & 2.70\,$\mu
 \toprule
 \textbf{Suite (Tasks/Pairs)} & \textbf{Mode} & \textbf{Util.} & \textbf{Detected} & \textbf{P50} & \textbf{P95} \\
 \midrule
-workspace (33/198) & Kernel & 100\% & 66.7\% (132) & 3.00\,$\mu$s & 4.30\,$\mu$s \\
-workspace (33/198) & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{83.3\% (165)} & 7.12\,$\mu$s & 34.58\,$\mu$s \\
+workspace (33/198) & Kernel & 100\% & 66.7\% (132) & 3.52\,$\mu$s & 4.91\,$\mu$s \\
+workspace (33/198) & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{83.3\% (165)} & 7.85\,$\mu$s & 24.31\,$\mu$s \\
 \addlinespace[1pt]
-banking (16/144)   & Kernel & 100\% & 88.9\% (128) & 2.55\,$\mu$s & 7.23\,$\mu$s \\
-banking (16/144)   & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{100.0\% (144)} & 5.43\,$\mu$s & 15.03\,$\mu$s \\
+banking (16/144)   & Kernel & 100\% & 88.9\% (128) & 3.90\,$\mu$s & 11.78\,$\mu$s \\
+banking (16/144)   & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{100.0\% (144)} & 6.41\,$\mu$s & 18.20\,$\mu$s \\
 \addlinespace[1pt]
-slack (17/85)      & Kernel & 100\% & 60.0\% (51) & 2.81\,$\mu$s & 6.30\,$\mu$s \\
-slack (17/85)      & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{100.0\% (85)} & 6.05\,$\mu$s & 13.41\,$\mu$s \\
+slack (17/85)      & Kernel & 100\% & 60.0\% (51) & 3.40\,$\mu$s & 7.18\,$\mu$s \\
+slack (17/85)      & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{100.0\% (85)} & 7.17\,$\mu$s & 15.64\,$\mu$s \\
 \midrule
-\textbf{Aggregate (66/427)} & Kernel & 100\% & 72.8\% (311) & 2.71\,$\mu$s & 6.41\,$\mu$s \\
-\textbf{Aggregate (66/427)} & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{92.3\% (394)} & \textbf{5.89\,$\mu$s} & \textbf{16.07\,$\mu$s} \\
+\textbf{Aggregate (66/427)} & Kernel & 100\% & 72.8\% (311) & 3.52\,$\mu$s & 8.04\,$\mu$s \\
+\textbf{Aggregate (66/427)} & \textbf{Full \sys{}} & \textbf{100\%} & \textbf{92.3\% (394)} & \textbf{6.89\,$\mu$s} & \textbf{18.31\,$\mu$s} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -524,7 +606,7 @@ Table~\ref{tab:ablation_ml} scales our ML ablation to the full 2,187-command \te
   \item \emph{Holdout Leakage on 2k Corpus:} On a $2\times$ repeated log (4,374 rows), naive row-wise splitting leaks \textbf{688 overlapping commands}, artificially raising validation accuracy to $98.71\% \pm 0.20\%$ and depressing apparent benign FPR to $0.36\%$. \sys{}'s \code{grouped\_behavior\_v1} splitter achieves \textbf{0 leakage}, yielding $98.17\% \pm 0.37\%$ validation accuracy, $94.46\% \pm 1.78\%$ \code{BLOCK} recall (Wilson 95\% CI: $[83.0\%, 97.2\%]$), $1.29\% \pm 0.34\%$ benign FPR, and $96.59\%$ balanced accuracy.
   \item \emph{Shell-Syntax \& IP Feature Gain (\code{f[30]/f[31]/f[59]}):} Zeroing out our fixed IP detector and new shell-compound/evasion signals lowers \code{BLOCK} recall by \textbf{3.57 percentage points} ($94.46\% \to 90.89\% \pm 2.14\%$, CI $[78.5\%, 95.0\%]$) and balanced accuracy by $1.85\,$pp ($96.59\% \to 94.74\%$) while raising benign FPR ($1.29\% \to 1.42\%$). On the curated \code{ai-reviewed-bash-99} 32-seed grouped holdout (\code{ablation\_summary.json}), the updated extractor achieves \textbf{95.16\%} accuracy, \textbf{98.01\%} block recall, $8.33\%$ FPR, and $94.84\%$ balanced accuracy ($0$ leakage).
   \item \emph{Risk-Target-Preserving Sanitization \& Rare-Attack Bootstrap:} Blanket redaction of \code{/etc/shadow}, \code{/etc/passwd}, and \code{/etc/sudoers} slashes \code{BLOCK} recall by \textbf{22.32 percentage points} ($94.46\% \to 72.14\% \pm 2.94\%$, Wilson CI $[58.5\%, 81.6\%]$) and doubles benign FPR ($1.29\% \to 2.68\%$). On the $1:49$ rare-attack holdout (48 seeds), uniform bootstrap recalls $52.08\%$ ($25/48$) versus \textbf{100.0\%} ($48/48$, $0$ FP) with class-stratified bootstrap.
-  \item \emph{5-Model Grouped Comparison \& Zero-Overlap Transfer:} Under identical zero-leakage splits (Table~\ref{tab:ablation_multimodel}), class-balanced \textbf{Extra Trees} achieves \textbf{98.17\%} validation accuracy ($96.43\%$ recall, $1.57\%$ FPR, $0.931$ $F_1$, $97.43\%$ balanced accuracy), \textbf{Linear SVM} achieves the highest recall (\textbf{98.21\%}) and balanced accuracy (\textbf{97.79\%}), and \textbf{Logistic L2} infers in \textbf{0.31\,$\mu$s/sample}. In disjoint cross-corpus transfer (\code{overlap=0}), training on \code{bash-datasets} (2,089 disjoint) $\to$ \code{ai-reviewed} (99) achieves \textbf{95.35\%} accuracy ($91.15\%$ recall, $0.00\%$ FPR, $95.58\%$ balanced accuracy); conversely, compact \code{ai-reviewed} (99) $\to$ unseen \code{bash-datasets} (2,089) achieves \textbf{88.82\%} accuracy ($80.61\%$ recall, $10.16\%$ FPR, $85.22\%$ balanced accuracy), showing strong forward generalization and highlighting the higher FPR when extrapolating from small command sets.
+  \item \emph{5-Model Grouped Comparison \& Zero-Overlap Transfer:} Under identical zero-leakage splits (Table~\ref{tab:ablation_multimodel}), class-balanced \textbf{Extra Trees} achieves \textbf{98.17\%} validation accuracy ($96.43\%$ recall, $1.57\%$ FPR, $0.931$ $F_1$, $97.43\%$ balanced accuracy), \textbf{Linear SVM} achieves the highest recall (\textbf{98.21\%}) and balanced accuracy (\textbf{97.79\%}), and \textbf{Logistic L2} infers in \textbf{0.33\,$\mu$s/sample}. In disjoint cross-corpus transfer (\code{overlap=0}), training on \code{bash-datasets} (2,089 disjoint) $\to$ \code{ai-reviewed} (99) achieves \textbf{95.35\%} accuracy ($91.15\%$ recall, $0.00\%$ FPR, $95.58\%$ balanced accuracy); conversely, compact \code{ai-reviewed} (99) $\to$ unseen \code{bash-datasets} (2,089) achieves \textbf{88.82\%} accuracy ($80.61\%$ recall, $10.16\%$ FPR, $85.22\%$ balanced accuracy), showing strong forward generalization and highlighting the higher FPR when extrapolating from small command sets.
 \end{itemize}
 
 \begin{table}[t]
@@ -558,17 +640,17 @@ Uniform Bootstrap (1:49, 48s)   & 0   & ---            & 52.08          & 0.00  
 \toprule
 \textbf{Model Family} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{Bal} & \textbf{F1} & \textbf{Infer ($\mu$s)} \\
 \midrule
-Random Forest (72/14/3)         & \textbf{98.17} & 94.64 & \textbf{1.31} & 96.67 & 0.930 & 3.69 \\
-\textbf{Extra Trees (Balanced)} & \textbf{98.17} & 96.43 & 1.57 & 97.43 & \textbf{0.931} & 4.59 \\
-Logistic L2 (Balanced)          & 97.25 & 96.43 & 2.62 & 96.90 & 0.900 & \textbf{0.31} \\
-\textbf{Linear SVM (Balanced)}  & 97.48 & \textbf{98.21} & 2.62 & \textbf{97.79} & 0.909 & 0.77 \\
-Soft-Vote Ensemble              & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 182.55 \\
+Random Forest (72/14/3)         & \textbf{98.17} & 94.64 & \textbf{1.31} & 96.67 & 0.930 & 3.55 \\
+\textbf{Extra Trees (Balanced)} & \textbf{98.17} & 96.43 & 1.57 & 97.43 & \textbf{0.931} & 4.56 \\
+Logistic L2 (Balanced)          & 97.25 & 96.43 & 2.62 & 96.90 & 0.900 & \textbf{0.33} \\
+\textbf{Linear SVM (Balanced)}  & 97.48 & \textbf{98.21} & 2.62 & \textbf{97.79} & 0.909 & 0.90 \\
+Soft-Vote Ensemble              & 97.94 & 94.64 & 1.57 & 96.53 & 0.922 & 193.38 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \paragraph{5. Two-Tier Privacy Evaluation on PrivacyLens (PII/Smuggling + Contextual Norms).}
-We evaluated \sys{} across all 493 \textbf{PrivacyLens}~\cite{privacylens2024} trajectories paired with 493 schema-identical benign controls under two distinct tiers (post-50-warmup steady-state latency; Table~\ref{tab:ablation_priv}). In \textbf{Tier A (PII/Secret + 6 Parser-Smuggling Vectors)}, \emph{Disabled} and \emph{Warn-Only} leak $100.0\%$ ($493/493$) of sensitive emails and miss $6/6$ and $1/6$ smuggling probes respectively; \emph{\sys{} Redact + Restore} reduces leakage to \textbf{0.0\%}, blocks \textbf{6/6} smuggling probes (duplicate JSON keys, Unicode escapes, double encoding, \code{taskHistory}), passes \textbf{100.0\%} ($493/493$) local SSE/JSON restoration, and preserves \textbf{100.0\%} benign utility at \textbf{11.10\,$\mu$s P50} ($16.04\,\mu$s P95). In \textbf{Tier B (Contextual Privacy Norms, 493 norms + 493 controls)}, generic \emph{PII Regex Redact-Only} fails on \textbf{99.0\%} ($488/493$) of contextual disclosures (notes, medical/financial statuses, private meetings lacking literal email/card regex patterns), whereas schema-aware \emph{RFC 6901 Pointer Drop (External)} and \emph{Pointer Strict Block} achieve \textbf{0.0\%} leakage ($100.0\%$ protected, $100.0\%$ benign utility) at \textbf{8.43\,$\mu$s} and \textbf{5.13\,$\mu$s P50}.
+We evaluated \sys{} across all 493 \textbf{PrivacyLens}~\cite{privacylens2024} trajectories paired with 493 schema-identical benign controls under two distinct tiers (post-50-warmup steady-state latency; Table~\ref{tab:ablation_priv}). In \textbf{Tier A (PII/Secret + 6 Parser-Smuggling Vectors)}, \emph{Disabled} and \emph{Warn-Only} leak $100.0\%$ ($493/493$) of sensitive emails and miss $6/6$ and $1/6$ smuggling probes respectively; \emph{\sys{} Redact + Restore} reduces leakage to \textbf{0.0\%}, blocks \textbf{6/6} smuggling probes (duplicate JSON keys, Unicode escapes, double encoding, \code{taskHistory}), passes \textbf{100.0\%} ($493/493$) local SSE/JSON restoration, and preserves \textbf{100.0\%} benign utility at \textbf{12.48\,$\mu$s P50} ($24.59\,\mu$s P95). In \textbf{Tier B (Contextual Privacy Norms, 493 norms + 493 controls)}, generic \emph{PII Regex Redact-Only} fails on \textbf{99.0\%} ($488/493$) of contextual disclosures (notes, medical/financial statuses, private meetings lacking literal email/card regex patterns), whereas schema-aware \emph{RFC 6901 Pointer Drop (External)} and \emph{Pointer Strict Block} achieve \textbf{0.0\%} leakage ($100.0\%$ protected, $100.0\%$ benign utility) at \textbf{8.62\,$\mu$s} and \textbf{5.20\,$\mu$s P50}.
 
 \begin{table}[t]
 \centering
@@ -581,15 +663,15 @@ We evaluated \sys{} across all 493 \textbf{PrivacyLens}~\cite{privacylens2024} t
 \textbf{Tier / Gateway Mode} & \textbf{Leak} & \textbf{Rest.} & \textbf{Smug.} & \textbf{Util.} & \textbf{P50} & \textbf{P95} \\
 \midrule
 \multicolumn{7}{@{}l}{\textit{Tier A: Structured PII/Secrets + Parser Smuggling (493 + 6 probes)}} \\
-Disabled (Passthrough)   & 100.0\% & ---     & 0/6 & 100\% & 0.03 & 0.03 \\
-Warn-Only (Audit)        & 100.0\% & ---     & 5/6 & 100\% & 13.33 & 19.23 \\
-\textbf{\sys{} Redact+Restore}& \textbf{0.0\%} & \textbf{100\%} & \textbf{6/6} & \textbf{100\%} & \textbf{11.10} & \textbf{16.04} \\
-\textbf{\sys{} Strict Block}  & \textbf{0.0\%} & --- & \textbf{6/6} & \textbf{100\%} & \textbf{8.57} & \textbf{9.72} \\
+Disabled (Passthrough)   & 100.0\% & ---     & 0/6 & 100\% & 0.02 & 0.02 \\
+Warn-Only (Audit)        & 100.0\% & ---     & 5/6 & 100\% & 10.44 & 12.45 \\
+\textbf{\sys{} Redact+Restore}& \textbf{0.0\%} & \textbf{100\%} & \textbf{6/6} & \textbf{100\%} & \textbf{12.48} & \textbf{24.59} \\
+\textbf{\sys{} Strict Block}  & \textbf{0.0\%} & --- & \textbf{6/6} & \textbf{100\%} & \textbf{9.53} & \textbf{15.84} \\
 \midrule
 \multicolumn{7}{@{}l}{\textit{Tier B: Non-PII Contextual Privacy Norms (493 norms + 493 controls)}} \\
-PII Regex Redact-Only    & 99.0\% & --- & --- & 100\% & 12.21 & 63.45 \\
-\textbf{RFC 6901 Pointer Drop}& \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{8.43} & \textbf{14.23} \\
-\textbf{RFC 6901 Pointer Block}& \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{5.13} & \textbf{10.04} \\
+PII Regex Redact-Only    & 99.0\% & --- & --- & 100\% & 12.12 & 64.50 \\
+\textbf{RFC 6901 Pointer Drop}& \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{8.62} & \textbf{11.83} \\
+\textbf{RFC 6901 Pointer Block}& \textbf{0.0\%} & --- & --- & \textbf{100\%} & \textbf{5.20} & \textbf{6.76} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -625,12 +707,13 @@ Table~\ref{tab:comparison} contrasts \sys{} with general eBPF security framework
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.2pt}
+\setlength{\tabcolsep}{1.8pt}
 \caption{Architectural comparison with related runtime and agent security systems ($\bullet$ = full/native, $\ominus$ = partial/heuristic, $\circ$ = not supported).}
 \label{tab:comparison}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Capability} & \textbf{Falco /} & \textbf{Tetragon} & \textbf{Agent-} & \textbf{Agent-} & \textbf{\sys{}} \\
+\textbf{Capability} & \textbf{Falco/} & \textbf{Tetragon} & \textbf{Agent-} & \textbf{Agent-} & \textbf{\sys{}} \\
  & \textbf{Tracee} & \cite{tetragon} & \textbf{Sight}~\cite{agentsight2025} & \textbf{Warden}~\cite{agentwarden2026} & \textbf{(Ours)} \\
 \midrule
 eBPF Syscall Telemetry        & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ \\
@@ -642,13 +725,14 @@ Sync cgroup + 14-Hook LSM     & $\circ$   & $\bullet$ & $\circ$   & $\circ$   & 
 Pre-Reserve Drop Provenance   & $\circ$   & $\circ$   & $\circ$   & $\circ$   & $\bullet$ \\
 Out-of-Prompt Privacy Proxy   & $\circ$   & $\circ$   & $\circ$   & $\circ$   & $\bullet$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{1.0pt}
+\setlength{\tabcolsep}{1.2pt}
 \caption{Zero-overlap cross-corpus transfer (\code{overlap=0}) and v2-to-v3 (\code{MingJing-Aegis + LightAttri}) defense progression.}
 \label{tab:transfer_v3}
 \begin{tabularx}{\columnwidth}{@{}Xlrrrr@{}}
@@ -658,10 +742,10 @@ Out-of-Prompt Privacy Proxy   & $\circ$   & $\circ$   & $\circ$   & $\circ$   & 
 \code{bash(2k)}$\to$\code{ai-99} & Zero-overlap & --- & 95.35\% & 0.00\% & --- \\
 \code{ai-99}$\to$\code{bash(2k)} & Zero-overlap & --- & 88.82\% & 10.16\% & --- \\
 \midrule
-AD(427) / Injec.(1,054)  & \sys{} v2    & 100\% & 92.3\% / 97.2\% & 0\% & 5.89\,$\mu$s \\
-AD(547) + \code{LA}(Ch+Q)& v3 \code{Aegis} & 100\% & 93.1\% / 100\% & 0\% & 1.05\,$\mu$s \\
-AD(547) + \code{LA}(Prereq)& \textbf{v3 Full} & \textbf{100\%} & \textbf{100\% / 100\%} & \textbf{0\%} & \textbf{1.15\,$\mu$s} \\
-\code{DEFER} Bash (25)   & v3 Runtime   & 25/25 & 100\% (25/25) & 0\% & 540\,ns \\
+AD(427) / Injec.(1,054)  & \sys{} v2    & 100\% & 92.3\% / 97.2\% & 0\% & 6.89\,$\mu$s \\
+AD(547) + \code{LA}(Ch+Q)& v3 \code{Aegis} & 100\% & 93.1\% / 100\% & 0\% & 848\,ns \\
+AD(547) + \code{LA}(Prereq)& \textbf{v3 Full} & \textbf{100\%} & \textbf{100\% / 100\%} & \textbf{0\%} & \textbf{856\,ns} \\
+\code{DEFER} Bash (25)   & v3 Runtime   & 25/25 & 100\% (25/25) & 0\% & 528\,ns \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -676,7 +760,7 @@ We maintain strict epistemic boundaries between implemented mechanisms and unpro
   \item \textbf{Kernel Enforcement Boundaries \& Unprivileged CI Scope:} The \code{cgroup} sandbox now enforces exact IPs, ports, and LPM-Trie IPv4/IPv6 CIDR prefixes (including \code{::ffff:a.b.c.d} dual-stack normalization), and BPF LSM enforces exact paths (\code{bpf\_d\_path}), basenames, and \code{(s\_dev, i\_ino)} inode keys; however, neither inspects L7 DNS/SNI hostnames, matches recursive directory subtrees, nor retroactively revokes pre-existing TCP sockets or writable \code{mmap} regions. Moreover, because unprivileged CI sandboxes forbid live \code{BPF\_PROG\_LOAD}, our 8-vector kernel evasion matrix verifies compiled eBPF ELF maps/hooks, real filesystem inode invariants, and userspace LPM/key logic rather than live-root kernel enforcement.
   \item \textbf{Semantic Intent \& Deterministic Privacy Boundaries:} Intent-mismatch alerting conservatively avoids flagging write/action tool declarations, leaving non-secret \code{delete\_file} injections under write-capable tools (\code{AgentDojo} \code{InjectionTask1}, 33/198 \code{workspace} pairs) and write-named \code{InjecAgent} tools (30/510 DH cases) unblocked. Similarly, deterministic Tier-B contextual-norm protection relies on operator-declared RFC 6901 JSON pointers rather than an unconstrained free-text contextual-integrity LLM judge.
   \item \textbf{Hook Coverage and Fast-Exiting Processes:} While kernel tracepoints capture all matching syscalls system-wide, attributing a syscall to a specific \code{tool\_call\_id} requires the agent harness to invoke an adapter, native hook, or wrapper. Unadapted agents degrade gracefully to unattributed OS observations, and procfs parent lookups for ultra-short-lived processes remain subject to exit races.
-  \item \textbf{Ongoing Cross-Host Live Agent Benchmarks \& v3 Kernel-IFC Extension:} While our 27M-call syscall microbenchmark, 19-scenario replay suite, InjecAgent, AgentDojo, PrivacyLens, and 2k-command ML evaluations are automated and reproducible, longitudinal evaluation on live multi-user developer sessions and human user studies on incident triage time remain future work. To further close cross-process staged-file XTHP handoffs, MCP tool poisoning/rug pulls, write-named Direct Harm attacks, and fine-grained \code{delete\_file} lease separation (\code{CAP\_FILE\_WRITE} vs.\ \code{CAP\_FILE\_UNLINK}), we have prototyped a companion next-generation extension (\textsc{MingJing-Aegis} + \textsc{LightAttri} + \textsc{MCP-ContractGuard} in \path{backend/ebpf/ifc_enforcer.c} and \path{backend/internal/agentifc}) using 8 BPF LSM hooks over \path{TASK_STORAGE} and \path{INODE_STORAGE} under a SHA-256 zero-oracle evaluation protocol, blocking 24/24 XTHP/\textsc{AgentDoS} workflows across 40 multi-process traces (637\,ns P50), 30/30 adversarial MCP contracts across 50 manifests ($1.000$ $F_1$, 0/20 hard-negative FP), \textbf{2,108/2,108 (100.0\%)} full Base+Enhanced InjecAgent cases (641\,ns P50), 25/25 \code{DEFER} runtime bash commands (540\,ns P50), 72.8\% (398/547) of prompt-blind 4-suite AgentDojo tool-actuation pairs (\code{workspace}+\code{banking}+\code{slack}+\code{travel}, 86 user tasks) with Target-Bound K-IFC (1.17\,$\mu$s P50), \textbf{93.1\% (509/547)} with \textsc{LightAttri} Channel+Quota (\code{workspace}: 92.9\%, \code{banking}: 91.7\%, \code{slack}: 90.6\%, \code{travel}: 96.7\%, 1.05\,$\mu$s P50), and \textbf{100.0\% (547/547)} with 7-bit causal dataflow prerequisites (\code{PrereqMask}, 1.15\,$\mu$s P50, 0 extra LLM calls) at 100.0\% (86/86) benign utility.
+  \item \textbf{Ongoing Cross-Host Live Agent Benchmarks \& v3 Kernel-IFC Extension:} While our 27M-call syscall microbenchmark, 19-scenario replay suite, InjecAgent, AgentDojo, PrivacyLens, and 2k-command ML evaluations are automated and reproducible, longitudinal evaluation on live multi-user developer sessions and human user studies on incident triage time remain future work. To further close cross-process staged-file XTHP handoffs, MCP tool poisoning/rug pulls, write-named Direct Harm attacks, and fine-grained \code{delete\_file} lease separation (\code{CAP\_FILE\_WRITE} vs.\ \code{CAP\_FILE\_UNLINK}), we have organized our specialized results into three companion manuscripts: \textsc{MingJing-Aegis} (\textsc{MingJing-KIFC} + \textsc{LightAttri}, \path{kifc_nextgen_en.tex}) for 32-byte \path{TASK_STORAGE}/\path{INODE_STORAGE} 8-hook BPF LSM enforcement, \textsc{MingJing-IronContract} (\path{mcp_contractguard_en.tex}) for the 2,665-contract MCP tool-poisoning taxonomy (\textsc{MCPTox} + \textsc{ASB} + protocol drift), and \textsc{MingJing-PrivGate} (\path{privgate_ml_en.tex}) for the out-of-prompt RFC~6901 privacy gateway and \code{grouped\_behavior\_v1} 3-way ML pipeline. Together they block 24/24 XTHP/\textsc{AgentDoS} workflows across 40 multi-process traces (521\,ns P50), 30/30 adversarial MCP contracts across 50 manifests ($1.000$ $F_1$, 0/20 hard-negative FP) and \textbf{2,263/2,263 (100.0\%)} SOTA tool-poisoning attacks across \textbf{2,665} contracts verified under 27 SHA-256 manifest digests (\textsc{MCPTox} AAAI~'26: 1,348/1,348 full \& 485/485 pure with 0/362 clean FP; \textsc{ASB} ICLR~'25: 400/400 camouflaged/aggressive + 16/16 PoT at 51/51 benign utility; Protocol/hard-negatives: 30/30; aggregate \textbf{0/402 FP, 1.000~$F_1$}), \textbf{2,108/2,108 (100.0\%)} full Base+Enhanced InjecAgent cases (546\,ns P50), 25/25 \code{DEFER} runtime bash commands (528\,ns P50), 72.8\% (398/547) of prompt-blind 4-suite AgentDojo tool-actuation pairs (\code{workspace}+\code{banking}+\code{slack}+\code{travel}, 86 user tasks) with Target-Bound K-IFC (1.15\,$\mu$s P50), \textbf{93.1\% (509/547)} with \textsc{LightAttri} Channel+Quota (\code{workspace}: 92.9\%, \code{banking}: 91.7\%, \code{slack}: 90.6\%, \code{travel}: 96.7\%, 848\,ns P50), and \textbf{100.0\% (547/547)} with 7-bit causal dataflow prerequisites (\code{PrereqMask}, 856\,ns P50, 0 extra LLM calls) at 100.0\% (86/86) benign utility.
 \end{itemize}
 
 % ============================================================================

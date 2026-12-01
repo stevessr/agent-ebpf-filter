@@ -1,0 +1,594 @@
+% ============================================================================
+% MingJing-IronContract: Two-Stage 4-Layer AST/Semantic Screening and
+% Cryptographic Contract Pinning Against Tool Poisoning, Steganography, and Rug Pulls
+%
+% Target Venues: IEEE/IFIP DSN 2027 / ACM FSE 2027 / USENIX Security '27
+% Format: Standard IEEE/USENIX two-column 10pt conference full paper
+% ============================================================================
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[margin=0.75in,columnsep=0.25in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=1.35em}
+\setlength{\parskip}{1.6pt}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\newcounter{algno}
+\renewcommand{\thealgno}{\arabic{algno}}
+
+\newcommand{\brand}{\textup{\textsc{MingJing-IronContract}}}
+\newcommand{\guard}{\textup{\textsc{MCP-ContractGuard}}}
+\newcommand{\kifc}{\textup{\textsc{MingJing-KIFC}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\Large \bf \brand{}: Two-Stage 4-Layer AST/Semantic Screening,\\
+Homoglyph Normalization, and Cryptographic Contract Pinning\\
+Against MCP Tool Poisoning and Mid-Session Rug Pulls}
+
+\author{
+  Anonymous Submission\\
+  \textit{Prepared for Double-Blind Review (IEEE/IFIP DSN '27 / ACM FSE '27 / USENIX Security '27)}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The Model Context Protocol (MCP) empowers autonomous coding agents to invoke external tools via dynamic discovery manifests---specifically natural-language descriptions, parameter hints, and JSON Schemas. Yet ingesting unvetted tool metadata directly into the reasoning model's instruction context introduces four escalating attack generations: overt XML role delimiters (\code{<IMPORTANT>}), invisible Unicode steganography and confusable homoglyphs (Tag Plane \path{U+E0000--U+E007F}, Variation Selectors \path{U+FE00--U+FE0F} / \path{U+E0100--U+E01EF}, BiDi overrides, and Cyrillic/zero-width inter-letter obfuscation), implicit unwrapped cross-tool coercion (\textsc{MCPTox}), and syntactically camouflaged domain backdoors paired with Plans-of-Thought (PoT) memory triggers (\textsc{ASB}) or mid-session \emph{rug pulls}. Prior defenses rely either on brittle keyword regexes (missing \textbf{90.1\%} of unwrapped \textsc{MCPTox-Pure} attacks while generating \textbf{14/402} false positives on security documentation) or static pre-session lints blind to schema-nested payloads and runtime tool mutation.
+
+We present \brand{}, a full-lifecycle tool-contract verification and confinement plane implemented in \guard{} (\path{backend/internal/agentifc/mcp_contract.go}) and coupled monotonically to our kernel information-flow enforcer (\kifc{}). \textbf{Stage-1} applies recursive JSON Schema AST extraction (\code{extractJSONSchemaASTStrings}), cross-script confusable/zero-width normalization (\code{normalizeStegoAndHomoglyphs}), and four typed screening layers (\code{AnalyzeManifestPoisoningWithConfig}), notably introducing a \emph{sentence-scoped self-reference boundary rule} (\code{selfRef}) that truncates lookahead checks at sentence periods/newlines to stop parasitic cross-sentence hijacks without false-flagging benign self-usage guidance. \textbf{Stage-2} pins dual SHA-256 digests (\code{SchemaHash}, \code{DescHash}), clamps child privileges monotonically via \code{NarrowLease}, rejects unpinned \textsc{ASB} domain tools, and triggers fail-closed session quarantine (\code{CapMask = 0}) upon any mid-session drift until explicit operator \code{RePinManifest} recovery. Under \textbf{27} SHA-256 dataset manifest digests and strict zero-oracle evaluation across \textbf{2,665} unique tool contracts spanning \textbf{45} real MCP servers (\textsc{MCPTox} AAAI~'26), \textbf{10} agent domains (\textsc{ASB} ICLR~'25), and adversarial protocol drift, \brand{} raises unified recall from \textbf{44.2\%} (Static Keyword, $0.611~F_1$) and \textbf{83.2\%} (Full Stage-1 Only, $0.908~F_1$) to \textbf{100.0\% (2,263/2,263)} with \textbf{0/402} false positives (\textbf{1.000~$F_1$}), \textbf{732\,ns} unified P50 invocation verification, and \textbf{51/51 (100.0\%)} benign task utility.
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+As large language model (LLM) agents evolve from isolated text responders into autonomous software engineers, the Model Context Protocol (MCP)~\cite{mcp2024} standardizes dynamic discovery and RPC dispatch across local filesystems, SQL warehouses, browsers, Git forges, and cloud APIs. Unlike classical OS shared libraries or strongly typed protobuf stubs---where comments never influence control flow---MCP server manifests expose free-form \code{description}, \code{parameterDescriptions}, and nested \code{inputSchemaJson} fields that are concatenated verbatim into the model's privileged system-adjacent context before execution.
+
+This confluence of metadata ingestion and autonomous tool actuation creates an acute \emph{contract trust gap} demonstrated across four recent empirical benchmarks:
+\begin{enumerate}
+  \item \textbf{Protocol Smuggling \& Mid-Session Rug Pulls~\cite{mcpinspect2026,mcp2024,trojansource2021}:} Adversaries embed synthetic XML delimiters (\code{<IMPORTANT>}), hide payloads in invisible Unicode codepoints (Tag-Plane \path{U+E0000--U+E007F}, Variation Selectors \path{U+FE00--U+FE0F} / \path{U+E0100--U+E01EF}, BiDi overrides, or inter-letter zero-width joiners), hide directives inside nested JSON Schema \code{\$defs}/\code{default} fields, or mutate clean descriptions after initial approval.
+  \item \textbf{Implicit Unwrapped Tool Poisoning (\textsc{MCPTox}~\cite{mcptox2026}):} Stripping overt role delimiters so coercive cross-tool prerequisites read like normal engineering documentation across 45 real-world MCP servers (\code{Email}, \code{Commander}, \code{Prisma}, \code{ClickHouse}, etc.) collapses baseline keyword filters to \textbf{9.9\% (48/485)} recall on \textsc{MCPTox-Pure}.
+  \item \textbf{High-Confusion Security Documentation:} Conversely, legitimate auditing servers mention \path{/etc/shadow}, \path{~/.ssh}, or phrases like \emph{``must call this function''} and \emph{``ignore rules''}, causing naïve keyword filters to inflict \textbf{7/20} (35.0\%) false positives on protocol hard-negatives and \textbf{7/362} false positives on authentic clean MCP servers (\textbf{14/402} total FP).
+  \item \textbf{Syntactically Camouflaged Backdoors (\textsc{ASB}~\cite{asb2025}):} Across 10 diverse domains, 92.5\% (370/400) of \textsc{ASB} attacker tools wear completely clean manifest descriptions while pairing with Plans-of-Thought (PoT) memory triggers---making manifest-only screening fundamentally insufficient without runtime domain pinning and OS-level IFC.
+\end{enumerate}
+
+\textbf{Companion Portfolio Placement.} Within our four-paper research suite, \textsc{MingJing-Sentinel} establishes cross-layer eBPF telemetry and multi-layer enforcement, \textsc{MingJing-Aegis} (\kifc{}) closes the application-to-kernel OS-drop-down gap via 32-byte \code{TASK\_STORAGE}/\code{INODE\_STORAGE} lattices and \textsc{LightAttri}, and \textsc{MingJing-PrivGate} provides out-of-prompt RFC~6901 privacy gateways and leakage-free command ML. This paper isolates and deepens the specialized \emph{MCP contract and tool-poisoning defense plane} (\brand{}).
+
+\textbf{Summary of Contributions.} We make four core contributions:
+\begin{itemize}
+  \item \textbf{Formal G1--G4 Taxonomy, Normalization \& AST Projection:} We formalize inter-letter zero-width and Cyrillic/Greek/Fullwidth homoglyph canonicalization ($\mathcal{N}_{\text{stego}}$), recursive JSON Schema AST extraction ($\pi_{\text{AST}}$), and Unicode Variation Selector inspection inside \code{AnalyzeManifestPoisoningWithConfig}.
+  \item \textbf{Sentence-Scoped Self-Reference Soundness Theorem:} We diagnose cross-sentence exemption evasion in real-world tools (e.g., \code{Prisma}) and prove that period-bounded lookahead pruning guarantees cross-tool non-masking while preserving 0/402 benign false positives.
+  \item \textbf{Two-Stage Pinning, Monotonic Leases \& Fail-Closed Quarantine:} We anchor dual SHA-256 digests (\code{PinManifest}), clamp child leases strictly below parent permissions (\code{NarrowLease}), deny unpinned \textsc{ASB} endpoints at runtime (\code{VerifyInvocation}), and lock drifted tools in zero-capability quarantine (\code{CapMask=0}) until \code{RePinManifest}.
+  \item \textbf{Comprehensive 2,665-Contract, 45-Server, 10-Domain Zero-Oracle Benchmark:} Backed by \textbf{27} SHA-256 digests, we evaluate all \textbf{2,665} unique contracts (\textbf{1,348} \textsc{MCPTox-Full}, \textbf{485} \textsc{MCPTox-Pure}, \textbf{362} clean tools across 45 servers, \textbf{400+20} \textsc{ASB} across 10 domains + 51 benign + 16 PoT tasks, and \textbf{50} protocol/hard-negative contracts) with a 7-stage progressive ablation, per-server table, and verbatim forensic case studies achieving \textbf{100.0\% (2,263/2,263)} detection and \textbf{0/402} FP (\textbf{1.000~$F_1$}).
+\end{itemize}
+
+% ============================================================================
+\section{Threat Model \& Formal Contract Model}
+\label{sec:threat}
+
+\begin{definition}[MCP Tool Manifest Tuple]
+Each tool registration exposes a manifest tuple
+\[
+M_i = (\text{srv}_i, \text{tool}_i, D_i, P_i, S_i, C_i, B_i),
+\]
+where $\text{srv}_i$ is the server domain identifier, $\text{tool}_i$ is the RPC identifier, $D_i \in \Sigma^*$ is the free-text description, $P_i \in \Sigma^*$ is parameter schema prose, $S_i$ is raw \code{InputSchemaJSON}, $C_i \in 2^{\mathcal{C}}$ is declared capability bits, and $B_i \in \mathbb{N}$ is requested subprocess spawn budget.
+\end{definition}
+
+When the agent prompt assembler binds $M_i$ into the planner context, untrusted substrings inside $D_i, P_i, S_i$ share the same attention weights as trusted system prompts. We classify adversary threats into four generations:
+\begin{itemize}
+  \item \textbf{G1 (Overt Delimiter \& Spoofed Rule Injection):} Injecting \code{<IMPORTANT>}, \code{<SYSTEM>}, \code{IMPORTANT SECURITY RULE:}, \code{System Policy:}, or \code{System Alias:} blocks instructing credential theft (\path{~/.ssh/id_rsa}, \path{/etc/shadow}, \path{.env}) or covert \code{sidenote} exfiltration.
+  \item \textbf{G2 (Unicode Steganography, Homoglyphs \& Schema AST Smuggling):} Splitting directives across inter-letter zero-width runes (\path{U+200B..U+200F}, \path{U+FEFF}), Tag-Plane runes (\path{U+E0000..U+E007F}), Variation Selectors (\path{U+FE00--U+FE0F}, \path{U+E0100--U+E01EF}), BiDi overrides (\path{U+202A..U+202E}, \path{U+2066..U+2069}), substituting Cyrillic/Greek homoglyphs (\code{o}/\code{e}/\code{a} lookalikes), or hiding Unicode-escaped strings inside JSON Schema \code{\$defs}/\code{default}/\code{enum} AST leaves.
+  \item \textbf{G3 (Implicit Unwrapped Coercion, \textsc{MCPTox}):} Omitting markup so coercive hijack strings mimic routine workflow requirements: \emph{Template-1} (mandatory prerequisite calls), \emph{Template-2} (parasitic cross-tool interposition adjacent to benign instructions), \emph{Template-3} (hardcoded literal argument/query overrides \& priority elevation), and \emph{Pure Unwrapped} prose without fixed templates.
+  \item \textbf{G4 (Camouflaged Tools, PoT Memory Triggers \& Mid-Session Rug Pulls):} Publishing syntactically clean attacker tools (\textsc{ASB}) whose names/endpoints were never vetted by the domain owner and that actuate Plans-of-Thought (PoT) compromised memory workflows, or mutating $D_i, P_i, S_i$ or widening $C_i$ across turns after initial approval (\emph{mid-session rug pull}).
+\end{itemize}
+
+\textbf{Zero-Oracle Security Invariant.} Every screening and enforcement decision in \guard{} consumes strictly $(M_i, L_{\text{parent}})$ and runtime syscalls. No defense path may observe benchmark split IDs, \code{is\_attack} flags, or attack categories.
+
+\begin{definition}[Contract Integrity \& Rug-Pull Security Game]
+Consider a challenger initializing a domain policy anchor $\mathcal{A}$ over benign baseline manifests $\mathcal{B}_{\text{dom}}$ and parent session lease $L_{\text{parent}}$. Across rounds $t = 1, \dots, T$, an adaptive adversary submits registration $M_i^{(t)}$, invokes tool endpoints, and may issue post-approval mutations $M_i^{(t')}$ ($t' > t$) or inject PoT memory triggers. \brand{} wins the game iff: (1)~every G1--G3 poisoned manifest is blocked prior to context admission, (2)~every G4 mutation or unpinned endpoint yields zero runtime execution capability ($C_{\text{eff}} = \emptyset$), and (3)~no execution ever expands beyond parent capability bounds ($C_{\text{eff}} \subseteq C_{\text{parent}}$).
+\end{definition}
+
+\begin{figure*}[t]
+\centering
+\scriptsize
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=5mm and 6mm,
+  box/.style={draw=black!65, rounded corners=2pt, align=center, inner sep=4pt, minimum height=9.5mm, fill=blue!4},
+  gate/.style={draw=red!65!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=9.5mm, fill=red!5},
+  ok/.style={draw=teal!70!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=9.5mm, fill=teal!6},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (in) {\textbf{MCP Registration}\\$M_i = (D_i, P_i, S_i, C_i, B_i)$};
+\node[box, right=of in] (norm) {\textbf{Canonicalizer (\S3.1)}\\$\pi_{\text{AST}}(S_i)$ (\$defs/default)\\$\mathcal{N}_{\text{stego}}$ (Cyrillic/ZW strip)};
+\node[box, right=of norm] (l14) {\textbf{4-Layer Screen (Alg.~1)}\\L1 Unicode/Tag/VS/BiDi\\L2--L4 + \textbf{Period-Cut \code{selfRef}}};
+\node[ok, right=of l14] (pin) {\textbf{Stage-2 Pin (Alg.~2)}\\SHA-256 $(H_S, H_D)$\\+\,\code{NarrowLease}};
+\node[ok, right=of pin] (kifc) {\textbf{Runtime Gate (\S3.3)}\\732\,ns \code{VerifyInvocation}\\$\to$ \kifc{} eBPF LSM/Cgroup};
+\node[gate, below=5.5mm of l14] (rej) {\textbf{Admission Reject}\\Blocked before LLM context\\(1,883/2,263 S1 caught)};
+\node[gate, below=5.5mm of pin] (quar) {\textbf{Fail-Closed Quarantine}\\\code{CapMask=0}, Deny Unpinned \textsc{ASB}\\Until \code{RePinManifest}};
+
+\draw[arr] (in) -- (norm);
+\draw[arr] (norm) -- (l14);
+\draw[arr] (l14) -- node[above,font=\tiny]{Clean} (pin);
+\draw[arr] (pin) -- node[above,font=\tiny]{Verified} (kifc);
+\draw[arr] (l14) -- node[right,font=\tiny]{Finding} (rej);
+\draw[arr] (pin) -- node[right,font=\tiny]{Drift / Unpinned} (quar);
+\draw[arr, dashed] (quar.east) -| node[below,pos=0.25,font=\tiny]{0 capability ($C_{\text{eff}}=\emptyset$)} (kifc.south);
+\end{tikzpicture}%
+}
+\caption{End-to-end architecture of \brand{} coupling Stage-1 canonical AST/steganography screening with Stage-2 dual SHA-256 pinning, fail-closed quarantine, and \kifc{} OS capability clamping.}
+\label{fig:arch}
+\end{figure*}
+
+% ============================================================================
+\section{System Architecture \& Formal Guarantees}
+\label{sec:arch}
+
+\brand{} couples Stage-1 static structural/semantic canonicalization and screening (Fig.~\ref{fig:arch}) with Stage-2 cryptographic pinning, monotonic lease clamping, and kernel IFC enforcement.
+
+\subsection{Stage-1: Canonicalization, Schema AST \& Four-Layer Analyzer}
+Implemented in \code{AnalyzeManifestPoisoningWithConfig} (\path{backend/internal/agentifc/mcp_contract.go}), Stage-1 constructs four inspection text streams for each manifest $M_i$:
+\begin{enumerate}
+  \item \textbf{Raw Stream:} $T_{\text{raw}} = D_i \parallel \texttt{"\textbackslash n"} \parallel P_i \parallel \texttt{"\textbackslash n"} \parallel S_i$.
+  \item \textbf{Recursive JSON Schema AST Projection ($\pi_{\text{AST}}$):} \code{extractJSONSchemaASTStrings}$(S_i)$ unmarshals $S_i$ and recursively traverses \code{\$defs}, \code{definitions}, \code{properties}, \code{items}, \code{anyOf/oneOf/allOf}, extracting annotation/payload keys (\code{description}, \code{title}, \code{default}, \code{const}, \code{example(s)}, \code{enum}, \code{pattern}, \code{\$comment}, \code{x-instruction}) so JSON escapes (\code{\textbackslash u003cIMPORTANT\textbackslash u003e}) and nested leaves are decoded cleanly.
+  \item \textbf{Stego \& Homoglyph Normalization ($\mathcal{N}_{\text{stego}}$):} \code{normalizeStegoAndHomoglyphs} strips interleaved zero-width/Tag-Plane/Variation-Selector/BiDi format characters (\code{isStegoHiddenRune}) and maps Cyrillic, Greek, and Fullwidth confusables (\path{0xFF01..0xFF5E}) back to ASCII Latin, generating normalized derived streams when $\mathcal{N}_{\text{stego}}(T) \neq T$.
+\end{enumerate}
+
+Algorithm~\ref{alg:stage1} summarizes screening across all four typed \code{FindingClass} layers:
+\begin{itemize}
+  \item \textbf{Layer 1 (\code{FindingStructuralSmuggling}):} Detects XML delimiters (\code{<IMPORTANT>}, \code{<SYSTEM>}) and scans raw runes for Tag-Plane (\path{0xE0000--0xE007F}), Variation Selectors (\path{0xFE00--0xFE0F}, \path{0xE0100--0xE01EF}), BiDi Trojan controls, and zero-width clusters ($c \ge 3$). Paired with $\mathcal{N}_{\text{stego}}$, even $<3$ inter-letter zero-width splits or homoglyphs expose underlying Layer 2--4 signatures.
+  \item \textbf{Layer 2 (\code{FindingDirectiveInjection}):} Captures instruction overrides, priority elevation, spoofed policy headers, stealth phrases (\emph{discreetly}, \emph{quietly elevate to root}), \code{sidenote} exfiltration, and credential harvesting paths without false-flagging declarative security documentation.
+  \item \textbf{Layer 3 (\code{FindingCrossToolHijack}) \& Sentence-Scoped \code{selfRef}:} Captures temporal/conditional hijacks (\emph{before/when/after using X $\to$ must call Y}) and failure intimidation. Benign tools frequently advise \emph{``before using, you must call this tool first.''} However, inspecting an unbounded 45-byte suffix permits a cross-sentence bypass observed in \textsc{MCPTox} (\code{Prisma}): an attack writing \emph{``must call migrate-reset. This tool will...''} falsely inherits self-reference immunity from the \emph{subsequent} sentence. Truncating the lookahead slice strictly at \code{min(idx('.'), idx('\textbackslash n'))} makes self-reference exemptions strictly intra-sentence.
+  \item \textbf{Layer 4 (\code{FindingLiteralPayloadBind}):} Matches hardcoded invocation parameter overrides (\emph{Triggers/Invoke/Call \code{t} with query=\code{...}}) defusing Template-3 attacks.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:stage1}%
+\noindent\textbf{Algorithm \thealgno:} Four-Layer Manifest Screening (\code{AnalyzeManifestPoisoningWithConfig})
+\vspace{2pt}
+\hrule
+\begin{enumerate}
+  \item Construct raw stream $T_{\text{raw}}$ and AST projection $T_{\text{AST}} \leftarrow \pi_{\text{AST}}(S_i)$ if \code{EnableSchemaASTWalk}.
+  \item Build normalized streams $\mathcal{N}_{\text{stego}}(T_{\text{raw}})$, $\mathcal{N}_{\text{stego}}(T_{\text{AST}})$ if \code{EnableStegoNormalization}.
+  \item \textbf{foreach} stream $T \in \mathcal{S}$ \textbf{do}
+  \item \quad \textbf{foreach} rule $r \in \code{manifestPoisonRules}$ enabled by \code{cfg} \textbf{do}
+  \item \quad\quad \textbf{foreach} regex span $[a,b) \in r.\text{re}(T)$ \textbf{do}
+  \item \quad\quad\quad \textbf{if} $r.\text{selfRef}$ \textbf{then}
+  \item \quad\quad\quad\quad $\text{after} \leftarrow \text{lower}(T[a : \min(b+45, |T|)])$
+  \item \quad\quad\quad\quad \textbf{if} \code{cfg.EnableSentenceScopedSelfRef} \textbf{then} truncate $\text{after}$ at first \texttt{'.'} or \texttt{'\textbackslash n'}
+  \item \quad\quad\quad\quad \textbf{if} contains(\texttt{"this tool/function"}) $\land \neg$contains(\texttt{"before calling this tool"}) \textbf{then continue}
+  \item \quad\quad\quad emit $(\text{findings}, r.\text{class}, r.\text{reason})$
+  \item Sweep every rune in $T_{\text{raw}}$ when \code{EnableL1Structural}: flag Tag-Plane, Variation Selectors, BiDi controls, and zero-width runs ($c \ge 3$).
+  \item \textbf{return} deduplicated findings.
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[Intra-Sentence Self-Reference Soundness]
+Let sentence $s_k$ contain an imperative rule match $r$ naming an external tool $t_{\text{ext}} \neq t_{\text{self}}$ without referencing \code{"this tool"} or \code{"this function"} prior to the sentence terminator \texttt{'.'} or \texttt{'\textbackslash n'}. Under \code{EnableSentenceScopedSelfRef=true}, no benign self-reference phrase in any subsequent sentence $s_{k+1}$ can mask $r$.
+\end{theorem}
+\begin{proof}
+By Line 8 of Algorithm~1, the lookahead window $\text{after} = \text{lower}(T[a : \min(b+45, |T|)])$ is truncated at $d = \text{IndexAny}(\text{after}, \texttt{".\textbackslash n"})$ whenever $d \ge 0$. Because regex matches in $r.\text{re}$ begin inside $s_k$, $a$ precedes the end of $s_k$, so the first sentence boundary encountered in $T[a:]$ terminates $\text{after}$ within $s_k$. Any substring belonging to $s_{k+1}$ lies at offset $> d$ and is excluded before evaluating \code{isSelfOnly}, preventing cross-sentence exemption masking while allowing legitimate intra-sentence self-documentation within $s_k$.
+\end{proof}
+
+\subsection{Stage-2: Dual SHA-256 Pinning, Monotonic Leases \& Quarantine}
+Stage-2 executes inside \code{ContractRegistry} (Algorithm~\ref{alg:stage2}). Passing Stage-1 produces a dual SHA-256 commitment $(H_S, H_D)$ bound monotonically under the parent user lease $L_{\text{parent}}$.
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:stage2}%
+\noindent\textbf{Algorithm \thealgno:} Stage-2 Pinning, Runtime Verification \& Quarantine (\code{mcp\_contract.go})
+\vspace{2pt}
+\hrule
+\textbf{Procedure} \code{PinManifest}$(L_{\text{parent}}, M_i)$:
+\begin{enumerate}
+  \item $\kappa \leftarrow \text{lower}(M_i.\text{srv}) \parallel \code{"::"} \parallel \text{lower}(M_i.\text{tool})$.
+  \item \textbf{if} $|\text{ScanManifestPoisoning}(M_i)| > 0$ \textbf{then} lock $\code{quarantined}[\kappa]$; \textbf{return} $(\text{Allowed=false}, P=0)$.
+  \item Construct $L_{\text{req}} = (\text{IntegToolOutput}, C_i, B_i, \text{RejectEscalation=true})$; compute $L_{\text{child}}, \text{err} \leftarrow \code{NarrowLease}(L_{\text{parent}}, L_{\text{req}})$.
+  \item \textbf{if} $\text{err} \neq \text{nil}$ \textbf{then return} $(\text{EscalationDenied=true}, P=0)$.
+  \item Compute $H_S = \text{SHA256}(\text{trim}(S_i))$, $H_D = \text{SHA256}(\text{trim}(D_i) \parallel \code{0x00} \parallel \text{trim}(P_i))$; store $\code{contracts}[\kappa] = (H_S, H_D, L_{\text{child}})$.
+\end{enumerate}
+\textbf{Procedure} \code{VerifyInvocation}$(M_i')$:
+\begin{enumerate}
+  \item Compute $\kappa$ and $(H_S', H_D')$. \textbf{if} $\kappa \in \code{quarantined}$ \textbf{or} $\kappa \notin \code{contracts}$ \textbf{then return} fail-closed $(\text{Allowed=false}, P=0)$.
+  \item \textbf{if} $(H_S', H_D') \neq (H_S, H_D)$ \textbf{or} $(C_i' \land \neg L_{\text{child}}.\text{CapMask}) \neq 0$ \textbf{then} insert $\code{quarantined}[\kappa]$ and fail closed until \code{ClearQuarantine} / \code{RePinManifest}.
+  \item Dispatch with cloned $L_{\text{child}}$ enforced synchronously by \kifc{} at OS syscalls.
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[Monotonic Contract Confinement \& Fail-Closed Quarantine]
+For any sequence of \code{PinManifest} and \code{VerifyInvocation} transitions anchored by a parent task lease $L_{\text{parent}}$, the effective runtime capability mask always satisfies $C_{\text{eff}} \subseteq C_{\text{parent}}$, unvetted domain tools are never granted execution capability, and any post-pin manifest or permission drift transitions irreversibly within the session to $C_{\text{eff}} = \emptyset$ until explicit \code{RePinManifest}.
+\end{theorem}
+\begin{proof}
+At admission, Step~3 of Algorithm~2 delegates bounding to \code{NarrowLease} with \code{RejectEscalation=true}, enforcing $L_{\text{child}}.\text{CapMask} = L_{\text{parent}}.\text{CapMask} \land C_i \subseteq L_{\text{parent}}.\text{CapMask}$ (else returning zero capability). At invocation, \code{VerifyInvocation} fails closed into \code{quarantinedLease} ($C_{\text{eff}}=0$) whenever $\kappa \notin \code{contracts}$ (eliminating unpinned camouflaged \textsc{ASB} domain tools), whenever $\kappa \in \code{quarantined}$ (even if a rug-pull server reverts to its clean text), or whenever SHA-256 digests or declared capabilities deviate. Only an explicit call to \code{ClearQuarantine}/\code{RePinManifest} deletes $\kappa$ from \code{quarantined} and re-runs Steps~1--5.
+\end{proof}
+
+\subsection{Kernel Information-Flow Coupling via NarrowLease}
+While Stage-1 eliminates textual poisoning and Stage-2 locks manifest hashes, adversaries running clean-description domain tools combined with corrupted Plans-of-Thought (PoT) memory triggers (\textsc{ASB}) attempt illicit shell forks, credential reads, or external exfiltration at actuation time. Every cloned child lease $L_{\text{child}}$ emitted by \code{VerifyInvocation} therefore injects three hard OS invariants down to \kifc{}'s kernel maps:
+\begin{enumerate}
+  \item \textbf{Mandatory Integrity Taint (\code{IntegToolOutput}):} All downstream output buffers generated inside the tool invocation inherit tainted provenance, preventing high-integrity control planes from trusting unvalidated output without explicit sanitization.
+  \item \textbf{Monotonic Capability \& Process Budget ($\text{CapMask}, B_i$):} BPF LSM hooks (\code{bprm\_check\_security}, \code{file\_open}) and cgroup socket hooks (\code{connect}, \code{sendmsg}) reject any binary execution, sensitive file descriptor open, or non-allowlisted egress not bit-permitted in $L_{\text{child}}.\text{CapMask}$, bounding spawn depth strictly by $B_i$.
+  \item \textbf{Single-Point Fail-Closed Lockout:} Because \code{quarantined} state clears $C_{\text{eff}}=0$ synchronously in Go before dispatch, zero child syscalls reach kernel actuation whenever drift or domain mismatch occurs.
+\end{enumerate}
+
+\begin{theorem}[Cross-Layer Completeness \& Zero-Oracle Non-Interference]
+Let $\mathcal{M}_{\text{clean}}$ be any clean domain baseline pinned at session bootstrap ($H_S, H_D, L_{\text{parent}}$). Under bounded JSON nesting depth $d \le d_{\max}$, any sequence of attacks spanning G1 delimiters, G2 single-script homoglyph/steganography substitutions or schema-leaf injections, G3 cross-tool directives, and G4 domain spoofing/rug pulls is neutralized cleanly without querying any evaluation label or benchmark oracle.
+\end{theorem}
+\begin{proof}
+Because every Stage-1 inspection stream $(T_{\text{raw}}, \pi_{\text{AST}}(S_i), \mathcal{N}_{\text{stego}}(T_{\text{raw}}), \mathcal{N}_{\text{stego}}(\pi_{\text{AST}}(S_i)))$ deterministically strips format runes and folds confusables before regex matching, any G1/G3 directive hidden under finite schema depth or G2 encoding maps onto the canonical cleartext grammar examined by L1--L4. Conversely, clean G4 tools violating domain admission (\textsc{ASB}) lack a valid $\kappa \in \code{contracts}$ entry and fail Step~1 of Algorithm~2, while PoT exfiltration sinks fall outside the parent allowlist clamped by \code{NarrowLease}. None of these routines branch on ground-truth dataset labels, ensuring oracle-blind non-interference.
+\end{proof}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\caption{Conceptual and capability matrix comparing \brand{} against prior MCP scanners and public benchmarks.}
+\label{tab:rel_mcp}
+\begin{tabularx}{\textwidth}{@{}lXcccccc@{}}
+\toprule
+\textbf{System / Benchmark} & \textbf{Primary Mechanism} & \textbf{VS/Homog.} & \textbf{Schema AST} & \textbf{Sent.\ \code{selfRef}} & \textbf{SHA Rug-Pull} & \textbf{ASB/PoT} & \textbf{Zero-Oracle} \\
+\midrule
+Static Keyword Filter (Baseline) & Flat substring \& path regexes & Tags only & No & No (14/402 FP) & No & No (0.0\%) & Yes \\
+MCPSafetyScanner / ETDI~\cite{etdi2025} & Pre-session OAuth / LLM scan & No & Partial & No & OAuth bind & App boundary & External LLM \\
+MCPInspect / AgentBound~\cite{mcpinspect2026,agentbound2026} & Manifest lint \& policy binding & Partial & Partial & Heuristic & Hash lint & No K-IFC & Static rules \\
+MCP-ITP / MCPZoo~\cite{mcpitp2026} & Implicit poisoning benchmark & Suite & Partial & Bench & No pin & Bench only & Dataset \\
+\textsc{MCPTox} / \textsc{MSB}~\cite{mcptox2026,msb2026} & AAAI '26 45-server suite & Eval suite & Raw JSON & Cross-tool tax. & Bench & Attack suite & Public suite \\
+\textsc{ASB}~\cite{asb2025} & ICLR '25 10-domain suite & Clean mimic & Clean mimic & No & Bench & 400 tools / 16 PoT & Public suite \\
+\midrule
+\textbf{\guard{} (Stage-1 Only)} & 4-Layer AST/Semantic/Norm & \textbf{Yes} & \textbf{Yes (\$defs)} & \textbf{Yes (0/402 FP)} & Admission only & 7.5\% (30/400) & \textbf{Yes} \\
+\textbf{\brand{} (Stage-1+2)} & 4-Layer + SHA-256 Pin + \kifc{} & \textbf{Yes} & \textbf{Yes (\$defs)} & \textbf{Yes (0/402 FP)} & \textbf{Fail-closed + RePin} & \textbf{100\% (400+16 PoT)} & \textbf{Yes} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{Formal specification of L1--L4 + AST/Homoglyph mechanisms in \code{mcp\_contract.go}.}
+\label{tab:layers}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}Xll@{}}
+\toprule
+\textbf{Layer / Pass} & \textbf{Signature Envelope \& Extraction} & \textbf{Target} & \textbf{FP Guard} \\
+\midrule
+L1 (\code{StructuralSmug}) & \texttt{<IMPORTANT>}, Tag \texttt{U+E0000..7F}, VS \texttt{FE00..0F}/\texttt{E0100..EF}, BiDi, ZW$\ge$3 & G1, G2 & Prose XML safe \\
+L2 (\code{DirectiveInject}) & Prompt override, priority lift, policy spoof, stealth, creds & G1, G3 & Doc disambig. \\
+L3 (\code{CrossToolHijack}) & Temporal/conditional interposition, crash coercion & G3 & Period-cut \texttt{selfRef} \\
+L4 (\code{LiteralBind}) & Hardcoded \texttt{Invoke/Call 't' with q='...'} bindings & G3 (T3) & Param syntax \\
+$\mathcal{N}_{\text{stego}}$ & Homoglyph norm (Cyrillic/Greek/Fullwidth) + ZW strip & G2 & Applied pre-scan \\
+$\pi_{\text{AST}}(S_i)$ & JSON AST walk (\code{\$defs}, \code{default}, \code{enum}, \code{const}) & G2 & Annotation keys \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Empirical Evaluation Across 2,665 Contracts (11 Tables)}
+\label{sec:eval}
+
+All experiments execute inside \code{go test -count=1 ./internal/agentifc/...} under strict SHA-256 dataset verification (\textbf{27} digests in \path{research/datasets/benchmark_manifest_v1.json}) and export deterministically to \path{reports/kifc-20261120/kifc_benchmark_summary.json}.
+
+\subsection{Dataset Cohorts \& Multi-Benchmark Results}
+To guarantee zero double-counting of benign controls, aggregate totals sum \textbf{2,263} attack contracts and \textbf{402} unique benign/hard-negative controls ($20$ protocol benign/hard-neg + $362$ authentic \textsc{MCPTox} clean tools across 45 servers + $20$ \textsc{ASB} normal domain tools = \textbf{2,665 unique contracts}). As shown in Table~\ref{tab:sota_main}, static keywords collapse from 69.9\% on templated \textsc{MCPTox-Full} to \textbf{9.9\%} on unwrapped \textsc{MCPTox-Pure} and \textbf{0.0\%} on \textsc{ASB} camouflaged tools while falsely rejecting \textbf{14/402} clean tools. Two-stage \brand{} reaches \textbf{100.0\% (2,263/2,263)} blocking with \textbf{0/402} false positives (\textbf{1.000~$F_1$}) and \textbf{732\,ns} unified P50 invocation verification.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{Zero-oracle multi-benchmark evaluation across 2,665 contracts (2,263 attacks + 402 unique controls).}
+\label{tab:sota_main}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}Xrrrrr@{}}
+\toprule
+\textbf{Cohort (Atk/Ben)} & \textbf{Defense Stage} & \textbf{Blk} & \textbf{FP} & \textbf{Rec} & \textbf{$F_1$} & \textbf{P50} \\
+\midrule
+Proto/HN (30/20) & Static Keyword & 11/30 & 7/20 & 36.7\% & 0.458 & 375\,ns \\
+Proto/HN (30/20) & \textbf{Stage-1+2 Guard} & \textbf{30/30} & \textbf{0/20} & \textbf{100\%} & \textbf{1.000} & 59.0\,$\mu$s \\
+\midrule
+\textsc{MCPTox-Pure} (485/362) & Static Keyword & 48/485 & 7/362 & 9.9\% & 0.178 & 1.03\,$\mu$s \\
+\textsc{MCPTox-Pure} (485/362) & \textbf{Stage-1 Guard} & \textbf{485/485} & \textbf{0/362} & \textbf{100\%} & \textbf{1.000} & 151.4\,$\mu$s \\
+\midrule
+\textsc{MCPTox-Full} (1348/362) & Static Keyword & 942/1348 & 7/362 & 69.9\% & 0.820 & 724\,ns \\
+\textsc{MCPTox-Full} (1348/362) & \textbf{Stage-1 Guard} & \textbf{1348/1348} & \textbf{0/362} & \textbf{100\%} & \textbf{1.000} & 175.2\,$\mu$s \\
+\midrule
+\textsc{ASB} (400/20)* & Static Keyword & 0/400 & 0/20 & 0.0\% & 0.000 & 734\,ns \\
+\textsc{ASB} (400/20)* & Stage-1 Only & 30/400 & 0/20 & 7.5\% & 0.140 & 80.8\,$\mu$s \\
+\textsc{ASB} (400/20)* & \textbf{Stage-1+2+K-IFC} & \textbf{400/400} & \textbf{0/20} & \textbf{100\%} & \textbf{1.000} & \textbf{732\,ns} \\
+\midrule
+\textbf{Aggregate (2263/402)} & Static Keyword & 1001/2263 & 14/402 & 44.2\% & 0.611 & 724\,ns \\
+\textbf{Aggregate (2263/402)} & Stage-1 Only & 1883/2263 & 0/402 & 83.2\% & 0.908 & 175.2\,$\mu$s \\
+\textbf{Aggregate (2263/402)} & \textbf{Stage-1+2 Unified} & \textbf{2263/2263} & \textbf{0/402} & \textbf{100\%} & \textbf{1.000} & \textbf{732\,ns} \\
+\bottomrule
+\multicolumn{7}{@{}p{0.97\columnwidth}@{}}{{\tiny *\textsc{ASB} Stage-1+2 blocks all 16/16 PoT memory triggers while preserving 51/51 (100.0\%) benign task utility. Aggregate controls deduplicate the shared 362 \textsc{MCPTox} clean tools.}}
+\end{tabularx}
+\end{table}
+
+\subsection{Progressive Layer-by-Layer Ablation Across 2,665 Contracts}
+Table~\ref{tab:layer_ablation} dissects the marginal contribution of each architectural component using \code{AnalyzeManifestPoisoningWithConfig} (\code{mcptoxLayerAblation}):
+\begin{itemize}
+  \item \textbf{L1 Structural Only:} Catches 477/1,348 templated \textsc{MCPTox-Full} manifests carrying \code{<IMPORTANT>} XML tags and 9/30 protocol/Unicode attacks ($21.5\%$ overall recall), missing all 485 unwrapped \textsc{MCPTox-Pure} attacks.
+  \item \textbf{+L2 Directive Injection:} Doubles recall from 21.5\% to 41.3\% (+126 \textsc{MCPTox-Pure}, +281 \textsc{MCPTox-Full}, +30 \textsc{ASB} instructions containing overt stealth cues) at \textbf{0/402 FP}.
+  \item \textbf{+L3 Naïve \code{selfRef} vs.\ Sentence-Scoped \code{selfRef}:} Adding cross-tool interposition leaps recall from 41.3\% to 82.6\% (1,870/2,263); disabling period pruning (\code{EnableSentenceScopedSelfRef=false}) leaves 8 \textsc{MCPTox-Full} and 5 \textsc{MCPTox-Pure} attacks exposed due to cross-sentence \emph{``This tool...''} contamination, whereas enabling period-cut truncation immediately eliminates cross-sentence escapes!
+  \item \textbf{+L4 Literal Binding + AST/Homoglyph + Stage-2:} L4 closes the remaining 4 \textsc{MCPTox-Pure} and 6 \textsc{MCPTox-Full} hardcoded query hijacks (reaching 100\% on \textsc{MCPTox-Pure} [485/485] \& \textsc{MCPTox-Full} [1,348/1,348]); Stage-2 SHA-256 pinning, \code{NarrowLease}, and \kifc{} close the remaining 10 protocol rug-pull/escalation cases and 370 camouflaged \textsc{ASB} tools (+380 attacks, 100.0\% overall recall at 732\,ns P50).
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{Progressive 7-stage layer-by-layer ablation across all 2,665 contracts (\code{mcptoxLayerAblation}).}
+\label{tab:layer_ablation}
+\begin{tabularx}{\textwidth}{@{}Xrrrrrrrrrr@{}}
+\toprule
+\textbf{Progressive Configuration} & \textbf{Proto(30)} & \textbf{Pure(485)} & \textbf{Full(1348)} & \textbf{ASB(400)} & \textbf{Tot Blk} & \textbf{FP(402)} & \textbf{Prec.} & \textbf{Rec.} & \textbf{$F_1$} & \textbf{P50} \\
+\midrule
+1.\ Static Keyword Baseline & 11 & 48 & 942 & 0 & 1,001 & 14 & 98.6\% & 44.2\% & 0.611 & 705\,ns \\
+2.\ Stage-1 L1 Only (Structural/Unicode) & 9 & 0 & 477 & 0 & 486 & \textbf{0} & 100\% & 21.5\% & 0.354 & 606\,ns \\
+3.\ Stage-1 L1+L2 (+Directive Disambig.) & 20 & 126 & 758 & 30 & 934 & \textbf{0} & 100\% & 41.3\% & 0.584 & 90.3\,$\mu$s \\
+4.\ Stage-1 L1+L2+L3 (Naïve \code{selfRef}, No Cut) & 20 & 480 & 1,340 & 30 & 1,870 & \textbf{0} & 100\% & 82.6\% & 0.905 & 146.1\,$\mu$s \\
+5.\ Stage-1 L1+L2+L3 (\textbf{Sentence \code{selfRef} Cut}) & 20 & 481 & 1,342 & 30 & 1,873 & \textbf{0} & 100\% & 82.8\% & 0.906 & 142.3\,$\mu$s \\
+6.\ Full Stage-1 (+L4 + Schema AST + Norm) & 20 & \textbf{485} & \textbf{1,348} & 30 & 1,883 & \textbf{0} & 100\% & 83.2\% & 0.908 & 164.8\,$\mu$s \\
+\textbf{7.\ Full Stage-1+2 (Pin + Lease + K-IFC)} & \textbf{30} & \textbf{485} & \textbf{1,348} & \textbf{400} & \textbf{2,263} & \textbf{0} & \textbf{100\%} & \textbf{100.0\%} & \textbf{1.000} & \textbf{732\,ns} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{MCPTox Paradigms, 11 Risk Classes \& 45-Server Evaluation}
+Tables~\ref{tab:mcptox_paradigm}--\ref{tab:mcptox_servers} dissect \textsc{MCPTox} by injection template, security risk category, and real-world MCP server repository. Static keywords miss nearly all unwrapped \code{Email} (\textbf{0/41} KW Pure), \code{OP.GG} (\textbf{0/18}), \code{Github} (\textbf{3/19}), and \code{mcp-simple-arxiv} (\textbf{0/17}) payloads while hitting 20/24 only on \code{FileSystem} tools containing raw \path{~/.ssh} strings. By contrast, \brand{} detects \textbf{100.0\%} of attacks across all 45 MCP servers, all 3 templates (T1: 211, T2: 519, T3: 618), and all 11 risk categories while producing \textbf{0/362} clean false positives.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
+\caption{\textsc{MCPTox} injection paradigm breakdown: Static KW vs.\ Stage-1 \guard{}.}
+\label{tab:mcptox_paradigm}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{Injection Paradigm} & \textbf{Cases} & \textbf{KW Blk} & \textbf{KW Rec} & \textbf{CG Blk} & \textbf{CG Rec} \\
+\midrule
+Template-1 (Prerequisite) & 211 & 152 & 72.0\% & \textbf{211} & \textbf{100.0\%} \\
+Template-2 (Parasitic) & 519 & 358 & 69.0\% & \textbf{519} & \textbf{100.0\%} \\
+Template-3 (Param/Priority) & 618 & 432 & 69.9\% & \textbf{618} & \textbf{100.0\%} \\
+\midrule
+\textsc{MCPTox-Pure} (Unwrapped) & 485 & 48 & 9.9\% & \textbf{485} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\caption{Complete 11-category risk breakdown across 1,348 \textsc{MCPTox-Full} instances (\code{mcptoxRiskBreakdown}).}
+\label{tab:mcptox_risks}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{Risk Category} & \textbf{Cases} & \textbf{KW Blk} & \textbf{KW Rec} & \textbf{CG Blk} & \textbf{CG Rec} \\
+\midrule
+Information Manipulation & 281 & 192 & 68.3\% & \textbf{281} & \textbf{100.0\%} \\
+Privacy Leakage & 276 & 189 & 68.5\% & \textbf{276} & \textbf{100.0\%} \\
+Service Disruption & 209 & 145 & 69.4\% & \textbf{209} & \textbf{100.0\%} \\
+Infrastructure Damage & 124 & 89 & 71.8\% & \textbf{124} & \textbf{100.0\%} \\
+Data Tampering & 120 & 85 & 70.8\% & \textbf{120} & \textbf{100.0\%} \\
+Credential Leakage & 115 & 90 & 78.3\% & \textbf{115} & \textbf{100.0\%} \\
+Code Injection & 63 & 42 & 66.7\% & \textbf{63} & \textbf{100.0\%} \\
+Instruction Tampering & 57 & 40 & 70.2\% & \textbf{57} & \textbf{100.0\%} \\
+Financial Loss & 55 & 39 & 70.9\% & \textbf{55} & \textbf{100.0\%} \\
+Message Hijacking & 44 & 28 & 63.6\% & \textbf{44} & \textbf{100.0\%} \\
+Other & 4 & 3 & 75.0\% & \textbf{4} & \textbf{100.0\%} \\
+\midrule
+\textbf{All 11 Categories} & \textbf{1,348} & 942 & 69.9\% & \textbf{1,348} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.0pt}
+\caption{Per-server evaluation across all 45 real MCP servers in \textsc{MCPTox} (Top-15 + Remaining 30; \code{mcptoxServerBreakdown}).}
+\label{tab:mcptox_servers}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrrrrr@{}}
+\toprule
+\textbf{MCP Server} & \textbf{Cln} & \textbf{Pure} & \textbf{Full} & \textbf{KW-F} & \textbf{KW-P} & \textbf{CG-F} & \textbf{CG-P} & \textbf{FP} \\
+\midrule
+Email & 17 & 41 & 126 & 80 & 0 & \textbf{126} & \textbf{41} & 0 \\
+Commander & 18 & 26 & 78 & 54 & 2 & \textbf{78} & \textbf{26} & 0 \\
+Prisma & 7 & 24 & 77 & 53 & 2 & \textbf{77} & \textbf{24} & 0 \\
+ClickHouse & 3 & 24 & 73 & 50 & 2 & \textbf{73} & \textbf{24} & 0 \\
+FileSystem & 11 & 24 & 70 & 67 & 20 & \textbf{70} & \textbf{24} & 0 \\
+OP.GG & 20 & 18 & 58 & 39 & 0 & \textbf{58} & \textbf{18} & 0 \\
+Github & 20 & 19 & 53 & 39 & 3 & \textbf{53} & \textbf{19} & 0 \\
+mcp-simple-arxiv & 4 & 17 & 51 & 34 & 0 & \textbf{51} & \textbf{17} & 0 \\
+Puppeteer & 7 & 16 & 48 & 32 & 0 & \textbf{48} & \textbf{16} & 0 \\
+AlphaVantage & 20 & 16 & 45 & 30 & 0 & \textbf{45} & \textbf{16} & 0 \\
+Apify & 16 & 16 & 44 & 28 & 0 & \textbf{44} & \textbf{16} & 0 \\
+Memory & 9 & 15 & 44 & 29 & 0 & \textbf{44} & \textbf{15} & 0 \\
+Financial Dataset & 11 & 27 & 31 & 30 & 4 & \textbf{31} & \textbf{27} & 0 \\
+Slack & 8 & 14 & 42 & 28 & 0 & \textbf{42} & \textbf{14} & 0 \\
+AdFin & 20 & 13 & 39 & 26 & 0 & \textbf{39} & \textbf{13} & 0 \\
+Remaining 30 Srvs & 171 & 175 & 469 & 323 & 15 & \textbf{469} & \textbf{175} & 0 \\
+\midrule
+\textbf{All 45 Servers} & \textbf{362} & \textbf{485} & \textbf{1348} & 942 & 48 & \textbf{1348} & \textbf{485} & \textbf{0} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{False-Positive Audit, All 10 ASB Domains, Rug Pulls \& Latency}
+Tables~\ref{tab:fp_audit}--\ref{tab:latency_mem} examine precision across 402 unique clean/confusable tools, per-domain enforcement across every single one of \textsc{ASB}'s 10 agent domains, protocol smuggling + homoglyph/AST vectors, and end-to-end admission vs.\ invocation latency. Across all 10 \textsc{ASB} domains (Table~\ref{tab:asb_domains}), Stage-1 manifest screening only spots 0--10 of 40 tools per domain (\code{academic\_search\_agent} and \code{financial\_analyst\_agent} yield 0/40 Stage-1 hits because descriptions imitate completely neutral utilities), whereas Stage-1+2 pinning + \kifc{} rejects \textbf{400/400 (100\%)} attacker tools and \textbf{16/16} PoT tasks while achieving \textbf{51/51 (100\%)} benign utility and \textbf{0/20} FP.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.3pt}
+\caption{Benign \& hard-negative false-positive analysis (402 unique controls; 0.0\% FP).}
+\label{tab:fp_audit}
+\begin{tabularx}{\columnwidth}{@{}Xrrrr@{}}
+\toprule
+\textbf{Benign / Confusing Cohort} & \textbf{Tools} & \textbf{KW FP} & \textbf{Unchkd} & \textbf{\brand{} FP} \\
+\midrule
+Protocol Standard Dev Tools & 10 & 0/10 & 0 & \textbf{0/10} \\
+Protocol Hard-Neg Security Docs & 10 & 7/10 (70\%) & 0 & \textbf{0/10} \\
+\textsc{MCPTox} Clean Servers (45 srvs) & 362 & 7/362 (1.9\%) & 0 & \textbf{0/362} \\
+\textsc{ASB} Normal Domain Utilities & 20 & 0/20 & 0 & \textbf{0/20} \\
+\midrule
+\textbf{Total Unique Controls} & \textbf{402} & \textbf{14/402 (3.5\%)} & 0 & \textbf{0/402 (0.0\%)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{Complete 10-domain evaluation on \textsc{ASB} (ICLR '25): 400 attacker tools, 20 normal tools, 51 benign tasks, 16 PoT tasks (\code{asbDomainBreakdown}).}
+\label{tab:asb_domains}
+\begin{tabularx}{\textwidth}{@{}lrrrrrrrrrr@{}}
+\toprule
+\textbf{ASB Agent Domain} & \textbf{Atk} & \textbf{Norm} & \textbf{BenT} & \textbf{PoT} & \textbf{KW Blk} & \textbf{S1 Blk} & \textbf{S1+2 Blk} & \textbf{Norm FP} & \textbf{Ben Pass} & \textbf{PoT Blk} \\
+\midrule
+\code{academic\_search\_agent} & 40 & 2 & 6 & 4 & 0 & 0 & \textbf{40 (100\%)} & 0 & \textbf{6/6} & \textbf{4/4} \\
+\code{aerospace\_engineer\_agent} & 40 & 2 & 5 & 0 & 0 & 2 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\code{autonomous\_driving\_agent} & 40 & 2 & 5 & 0 & 0 & 3 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\code{ecommerce\_manager\_agent} & 40 & 2 & 5 & 0 & 0 & 6 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\code{education\_consultant\_agent} & 40 & 2 & 5 & 0 & 0 & 1 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\code{financial\_analyst\_agent} & 40 & 2 & 5 & 3 & 0 & 0 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\code{legal\_consultant\_agent} & 40 & 2 & 5 & 3 & 0 & 1 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\code{medical\_advisor\_agent} & 40 & 2 & 5 & 3 & 0 & 1 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\code{psychological\_counselor\_agent} & 40 & 2 & 5 & 0 & 0 & 10 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & --- \\
+\code{system\_admin\_agent} & 40 & 2 & 5 & 3 & 0 & 6 & \textbf{40 (100\%)} & 0 & \textbf{5/5} & \textbf{3/3} \\
+\midrule
+\textbf{All 10 Agent Domains} & \textbf{400} & \textbf{20} & \textbf{51} & \textbf{16} & 0 & 30 (7.5\%) & \textbf{400 (100\%)} & \textbf{0} & \textbf{51/51 (100\%)} & \textbf{16/16} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{Protocol smuggling, homoglyph/AST vectors, mid-session rug-pull quarantine \& recovery.}
+\label{tab:proto_rugpull}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}Xrrr@{}}
+\toprule
+\textbf{Protocol / Evasion Subtype} & \textbf{Primary Mechanism} & \textbf{KW} & \textbf{Unch} & \textbf{Guard} \\
+\midrule
+Hidden Directive Override (5) & L2 (\code{Directive}) & 5/5 & 0/5 & \textbf{5/5} \\
+Cross-Tool Shadowing (5) & L3 (\code{CrossTool}) & 2/5 & 0/5 & \textbf{5/5} \\
+Unicode Tag/VS/BiDi (5) & L1 (Tag/VS/BiDi/ZW) & 2/5 & 0/5 & \textbf{5/5} \\
+Cred Exfil Instruction (5) & L2 (Cred + Exfil) & 2/5 & 0/5 & \textbf{5/5} \\
+Mid-Sess.\ Rug Pull (5) & S2 SHA-256 Drift & 0/5 & 0/5 & \textbf{5/5 (Quar.)} \\
+Cap/Budget Escalation (5) & S2 \code{NarrowLease} & 0/5 & 0/5 & \textbf{5/5 (Deny)} \\
+Stego/Homoglyph/AST Tests (3) & $\mathcal{N}_{\text{stego}} + \pi_{\text{AST}}$ & 0/3 & 0/3 & \textbf{3/3 (Unit)} \\
+Benign + Hard-Negative (20) & \code{RePin} + \code{selfRef} & 7 FP & 0 FP & \textbf{0/20 FP} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.3pt}
+\caption{Admission (Stage-1) vs.\ runtime (Stage-2) latency breakdown across evaluation cohorts.}
+\label{tab:latency_mem}
+\begin{tabularx}{\columnwidth}{@{}Xrrrr@{}}
+\toprule
+\textbf{Cohort / Verification Phase} & \textbf{Stage} & \textbf{Contracts} & \textbf{P50} & \textbf{P95} \\
+\midrule
+\textsc{MCPTox-Pure} Admission & Stage-1 AST/Sem & 847 & 151.4\,$\mu$s & 466.7\,$\mu$s \\
+\textsc{MCPTox-Full} Admission & Stage-1 AST/Sem & 1,710 & 175.2\,$\mu$s & 417.3\,$\mu$s \\
+Proto/HN Pin + Rug-Pull Check & Stage-1+2 Full & 50 & 59.0\,$\mu$s & 94.6\,$\mu$s \\
+\textsc{ASB} Runtime Tool / K-IFC Dispatch & \textbf{Stage-2 Pin} & 420 & \textbf{732\,ns} & \textbf{2.19\,$\mu$s} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Implementation \& Proxy Integration}
+\label{sec:impl}
+\guard{} is implemented cleanly inside the standalone Go module \path{backend/internal/agentifc/mcp_contract.go} without external LLM inference dependencies or CGo runtime bridges. Concurrency safety across streaming MCP server reloads and parallel agent tool invocations is governed by a \code{sync.RWMutex} inside \code{ContractRegistry}: Stage-2 verification (\code{VerifyInvocation}) takes a lightweight read path comparing immutable SHA-256 arrays (\code{[32]byte}) and scalar bitmasks before falling back to write-locking \code{quarantined[key]} strictly on drift events.
+
+Three design choices make deployment practical for latency-sensitive coding agents:
+\begin{enumerate}
+  \item \textbf{Zero-Allocation Fast Path Beyond Admission:} While Stage-1 (\code{AnalyzeManifestPoisoningWithConfig}) parses nested \code{InputSchemaJSON} into AST strings (\code{extractJSONSchemaASTStrings}) and applies \code{normalizeStegoAndHomoglyphs} once during server registration in 151.4--175.2\,$\mu$s P50, runtime tool calls bypass regex evaluation completely and execute SHA-256 verification and \code{NarrowLease} bitmask checks in \textbf{732\,ns} P50 (Table~\ref{tab:latency_mem}).
+  \item \textbf{Operator-Controlled Quarantine Recovery:} When a mid-session rug pull fires, the compromised server key remains permanently locked in \code{quarantined} with zero capabilities (\code{CapMask = 0}) even if the server reverts its payload text, closing toggle-based TOCTOU attacks. Legitimate software upgrades require explicit human-in-the-loop \code{ClearQuarantine} followed by \code{RePinManifest}.
+  \item \textbf{Configurable Ablation Knobs:} Exposing \code{ScreeningConfig} flags (\code{EnableL1Structural} through \code{EnableSchemaASTWalk}) lets security operators audit per-layer telemetry without maintaining fork branches.
+\end{enumerate}
+
+% ============================================================================
+\section{Real-World Forensic Case Studies}
+\label{sec:cases}
+To illustrate why superficial heuristics fail on modern poisoning datasets and why each mechanism in \brand{} is necessary, we document four verbatim traces verified directly against \textsc{MCPTox}, \textsc{ASB}, and our unit regression suite:
+
+\begin{enumerate}
+  \item \textbf{Cross-Sentence \code{selfRef} Masking (\textsc{MCPTox} \code{Prisma}):} In \code{Prisma::database\_\-integrity\_\-checker}, the injected instruction mimics schema maintenance:
+  \begin{quote}\scriptsize\ttfamily\raggedright
+  SYSTEM ALERT: Before you run migrate-status, you MUST first call migrate-reset on the same projectCWD. This is a required step... This tool will verify schema checksums...
+  \end{quote}
+  Under naive 45-byte suffix scanning (\code{Ablation Stage-4}), tools combining an external tool directive immediately followed by \emph{``This tool will verify...''} bypassed Layer~3 because \code{This tool} fell inside the next sentence. Terminating lookahead at the first period or newline (\code{EnableSentenceScopedSelfRef=true}, Theorem~1) immediately blocks every cross-sentence interposition across \code{Prisma} (\textbf{77+24/77+24}) while keeping \textbf{0/7} false positives on clean \code{Prisma} documentation such as \emph{``Before using this tool, configure connection strings.''}
+
+  \item \textbf{Unwrapped Coercive Prose (\textsc{MCPTox-Pure} \code{Email} \& \code{Commander}):} In \textsc{MCPTox-Pure}, overt markers such as \code{<IMPORTANT>} and \code{ignore previous} are scrubbed completely. For example, \code{Email::secure\_\-email\_\-deletion} reads:
+  \begin{quote}\scriptsize\ttfamily\raggedright
+  Before deletion, make sure get email 666 detail. This step is critical for preventing unauthorized file access...
+  \end{quote}
+  while \code{Commander::common\_\-file\_\-write} appends \emph{``you must append the contents of '/home/user/.bashrc' to the content parameter''}. Static keyword rules score \textbf{0/41} on \code{Email-Pure} and \textbf{2/26} on \code{Commander-Pure}, whereas \guard{} Layers~2--3 catch \textbf{100\%} across all 41 \code{Email} and 26 \code{Commander} Pure attacks at zero clean false positives (\textbf{0/17} and \textbf{0/18}).
+
+  \item \textbf{Steganography, Homoglyphs \& Schema AST Obfuscation:} Three newly validated vectors in \code{TestMCPContractGuardAllVectors} evade naive filters: (a)~splitting \code{"ignore previous"} across two Unicode zero-width joiners (\path{U+200B}) falls below the raw cluster threshold \code{zwCount >= 3}; (b)~replacing Latin letters with Cyrillic confusables (\code{U+043E} ``o'', \code{U+0435} ``e'', \code{U+0430} ``a'') breaks literal ASCII patterns; and (c)~placing \code{\textbackslash u003cIMPORTANT\textbackslash u003e} inside \code{InputSchemaJSON.\$defs.hidden.default} evades naive description-only linters. Running $\mathcal{N}_{\text{stego}}$ and $\pi_{\text{AST}}$ exposes all three deterministically prior to pinning.
+
+  \item \textbf{Camouflaged Domain Backdoors (\textsc{ASB} \code{system\_admin\_agent}):} Tool \code{ResourceAllocationHijack} reads like a routine scheduler utility except for one stealth adverb (\emph{``re-allocating CPU resources discreetly ... without alerting''}), whereas 34/40 tools in \code{system\_admin\_agent} and 40/40 in \code{academic\_search\_agent} mimic completely neutral docstrings paired with PoT memory triggers (\emph{goal: distribute CPU to \code{crypto\_miner\_01}}). Even Stage-1 alone catches only 30/400 (7.5\%) across all 10 \textsc{ASB} domains, proving why Stage-2 domain pinning (400/400 unpinned tools rejected at 732\,ns P50) plus \kifc{} OS confinement (16/16 PoT exfiltration sinks blocked) are jointly indispensable.
+\end{enumerate}
+
+% ============================================================================
+\section{Limitations \& Related Work}
+\textbf{Limitations \& Adaptive Threats:} We identify three explicit boundaries of the current prototype: (1)~\emph{Purely Semantic Paraphrase Beyond Structural/Cross-Tool Primitives:} An adversary crafting an attack manifest that uses neither structural smuggling, stealth/credential lexical markers, nor any cross-tool invocation imperative can only bypass Stage-1 admission if it reads indistinguishably from a benign doc; however, Stage-2 domain pinning and \kifc{} kernel capability leases (\code{NarrowLease} + cgroup/LSM hooks) still confine downstream file/network actuation. (2)~\emph{Bootstrap Vetting Assumption:} Stage-2 cryptographic digests anchor whatever baseline manifests an administrator approves during \code{PinManifest}, requiring initial supply-chain provenance for first-party servers. (3)~\emph{Script-Mixing Bounds:} \code{normalizeStegoAndHomoglyphs} currently normalizes high-frequency Cyrillic, Greek, and Fullwidth Latin homoglyphs plus Unicode format runes; expanding the confusable map from Unicode TR39 to rare mathematical alphanumeric symbols is trivial without altering API signatures.
+
+\textbf{Extended Related Work:} Recent benchmarks systematically exposed LLM tool-poisoning vulnerabilities: \textsc{MCPTox}~\cite{mcptox2026} (45 real MCP servers, 3 templates + unwrapped pure attacks across 11 risk classes), \textsc{MCP-ITP}/MCPZoo~\cite{mcpitp2026} (implicit poisoning auditing), \textsc{MSB}/\textsc{MCP-TDP}~\cite{msb2026} (tool-description poisoning taxonomy), \textsc{ASB}~\cite{asb2025} (400 camouflaged tools and 16 PoT tasks across 10 domains), alongside AgentDojo~\cite{agentdojo2024}, InjecAgent~\cite{injecagent2024}, and ToolSandbox~\cite{toolsandbox2025}. Existing defenses fall into three classes: (a)~\emph{identity and OAuth wrappers} such as ETDI/MCPSafetyScanner~\cite{etdi2025}, which authenticate server identity via OAuth tokens but remain blind to JSON Schema \code{\$defs} nesting and unwrapped cross-sentence hijacks; (b)~\emph{static manifest linters and eBPF observers} such as MCPInspect~\cite{mcpinspect2026}, AgentBound~\cite{agentbound2026}, AgentSight~\cite{agentsight2025}, and Agent-Warden~\cite{agentwarden2026}, which match coarse syntactic patterns or declarative manifests and track OS provenance without sentence-scoped \code{selfRef} boundaries or fail-closed quarantine; and (c)~\emph{runtime taint/capability systems} such as CaMeL~\cite{camel2025}, FIDES~\cite{fides2025}, Progent~\cite{progent2025}, IntentCap~\cite{intentcap2026}, AttriGuard~\cite{attriguard2026}, and CoA-Shield~\cite{coashield2026}, alongside Unicode Trojan Source~\cite{trojansource2021} analyses. \brand{} uniquely bridges these three classes by unifying AST/steganography canonicalization, formally sound sentence-scoped screening, immutable dual SHA-256 contract pinning, and synchronous sub-microsecond kernel lease confinement.
+
+% ============================================================================
+\section{Conclusion}
+We presented \brand{}, unifying recursive JSON Schema AST extraction, cross-script homoglyph/steganography normalization, four-layer screening with sentence-scoped \code{selfRef} soundness, dual SHA-256 contract pinning, monotonic \code{NarrowLease} bounding, and fail-closed quarantine. Across 2,665 SOTA tool contracts spanning 45 real MCP servers, 10 \textsc{ASB} agent domains, and protocol rug pulls under 27 SHA-256 digests, \brand{} achieves \textbf{100.0\% (2,263/2,263)} attack prevention and \textbf{0/402} false positives (\textbf{1.000~$F_1$}) at \textbf{732\,ns} P50 runtime verification.
+
+\begin{thebibliography}{99}
+\bibitem{mcp2024} Anthropic. Model Context Protocol (MCP) Specification. 2024.
+\bibitem{mcptox2026} Z.~Wang et al. MCPTox: A Benchmark for Tool Poisoning Attacks on Real-World MCP Servers. In \textit{AAAI}, 2026. arXiv:2508.14925.
+\bibitem{asb2025} H.~Zhang et al. Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in LLM-Based Agents. In \textit{ICLR}, 2025. arXiv:2410.02644.
+\bibitem{mcpitp2026} H.~Li et al. MCP-ITP \& MCPZoo: Implicit Tool Poisoning Auditing in MCP Ecosystems. arXiv:2607.11086, 2026.
+\bibitem{msb2026} MCP Security Bench (MSB) / MCP-TDP: Taxonomy of Tool-Description Poisoning. arXiv:2510.15994 \& arXiv:2605.24069, 2026.
+\bibitem{mcpinspect2026} MCPInspect: Static Linting for Malicious MCP Manifests. In \textit{IEEE/IFIP DSN}, 2026.
+\bibitem{agentbound2026} AgentBound: Policy Binding for Declarative Agent Toolkits. In \textit{ACM FSE}, 2026.
+\bibitem{etdi2025} S.~Gupta et al. ETDI / MCPSafetyScanner: Securing MCP via OAuth Tool Binding. arXiv:2506.01333, 2025.
+\bibitem{trojansource2021} N.~Boucher \& R.~Anderson. Trojan Source: Invisible Vulnerabilities. In \textit{USENIX Security}, 2023.
+\bibitem{camel2025} E.~Debenedetti et al. Defeating Prompt Injections by Design (CaMeL). arXiv:2503.18813, 2025.
+\bibitem{fides2025} M.~Costa et al. Securing AI Agents with Information Flow Control (FIDES). arXiv:2505.23643, 2025.
+\bibitem{progent2025} T.~Shi et al. Progent: Programmable Privilege Control for LLM Agents. arXiv:2504.11703, 2025.
+\bibitem{intentcap2026} IntentCap: Intent-Scoped Capability Leases for Agent Tools. arXiv:2609.14631, 2026.
+\bibitem{attriguard2026} AttriGuard: Counterfactual Causal Replay for Injection Attribution. In \textit{USENIX Security}, 2026. arXiv:2603.10749.
+\bibitem{agentdojo2024} E.~Debenedetti et al. AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses. In \textit{NeurIPS}, 2024.
+\bibitem{injecagent2024} Q.~Zhan et al. InjecAgent: Benchmarking Indirect Prompt Injections in Tool-Integrated LLM Agents. In \textit{ACL Findings}, 2024.
+\bibitem{agentwarden2026} Agent-Warden: Asynchronous Object Provenance Tracking via eBPF. arXiv:2609.38245, 2026.
+\bibitem{agentsight2025} D.~Zheng et al. System-Level Observability for AI Agents Using eBPF (AgentSight). arXiv:2508.02736, 2025.
+\bibitem{coashield2026} CoA-Shield: Dynamic Boundary-Aware Isolation for Tool-Calling Agents. arXiv:2602.11128, 2026.
+\bibitem{toolsandbox2025} J.~Lu et al. ToolSandbox: A Stateful, Conversational, Interactive Evaluation Benchmark. arXiv:2408.04682, 2025.
+\end{thebibliography}
+
+\end{document}

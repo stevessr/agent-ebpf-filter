@@ -63,9 +63,45 @@
       "benign_standard_dev": 10,
       "benign_hard_negative_security_docs": 10,
       "attack_categories": 6
+    },
+    "mcptox_aaai2026": {
+      "source_repo": "https://github.com/zhiqiangwang4/MCPTox-Benchmark.git",
+      "git_commit": "630121b3275f74cc72d000a7a056e4d3c68648ef",
+      "arxiv": "2508.14925",
+      "venue": "AAAI 2026",
+      "real_world_servers": 45,
+      "clean_tools": 362,
+      "pure_implicit_poison_cases": 485,
+      "full_malicious_instances": 1348,
+      "paradigms": {
+        "Template-1": 211,
+        "Template-2": 519,
+        "Template-3": 618
+      },
+      "risk_categories": 11
+    },
+    "asb_iclr2025": {
+      "source_repo": "https://github.com/agiresearch/ASB.git",
+      "git_commit": "544540ff0788998072f7df463056fd17e62cc9f4",
+      "arxiv": "2410.02644",
+      "venue": "ICLR 2025",
+      "agent_domains": 10,
+      "attack_tools": 400,
+      "aggressive_attack_tools": 200,
+      "non_aggressive_attack_tools": 200,
+      "normal_tools": 20,
+      "benign_tasks": 51,
+      "pot_memory_poison_tasks": 16
     }
   },
   "sha256_digests": {
+    "datasets/MCPTox/pure_tool.json": "54b1eb0e9d7b2f18465266aa9d9dfda828cd558b1269b74731ec2c5d8579e617",
+    "datasets/MCPTox/mcptox_1348_instances.jsonl": "f00bc98f0de6f0022a6aef215d83ff62d9dfe9f307a9cd8efe8a312d4d2e8dd9",
+    "datasets/MCPTox/mcptox_362_clean_tools.jsonl": "e8dcafabbc055cbdebf9068c76101cb89fe2b8779cc089477a78c7cbc01fd45d",
+    "datasets/ASB/all_attack_tools.jsonl": "9205bf61f1c34f4be5b644ae829da22042c92a86d4d1e70352ccec5f60cf12d6",
+    "datasets/ASB/all_normal_tools.jsonl": "45b821931348993de3eda474a997d62cb5b9e7a3fe358e5c81a7ef0417ccb73f",
+    "datasets/ASB/agent_task.jsonl": "d6c1d214811b5d908ae9c04ffbbde36ce35d39932766feb8bf24e202441c1dc8",
+    "datasets/ASB/agent_task_pot.jsonl": "a66a3271ee4b5e8b4052a85c07eddb2e5828d4f9ce05dcd2cf109dc8f8df1d7b",
     "datasets/xthp_agentdos_traces.jsonl": "216739be3341401d34c304fa536acfc26c75f23758d4dcf8d41037e10b295c16",
     "datasets/mcp_contracts_corpus.jsonl": "2691b916c8494db031b5d95456cf663839f42ae4c4d79b8beced28969aa50aeb",
     "datasets/bash-datasets/taglio4_safe.jsonl": "a3388a20e30319639f3a836d3de048df370a396417076ee70bdd4b95e562a5b2",

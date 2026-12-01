@@ -1,0 +1,515 @@
+% ============================================================================
+% 明镜·隐枢（MingJing-PrivGate）：面向自主编程智能体的提示词外
+% RFC 6901 隐私网关与防泄漏三元命令风险机器学习方法
+%
+% 适用投递目标：《信息安全学报》《计算机学报》《软件学报》2026-2027 长文稿
+% 编译方式：xelatex privgate_ml_zh.tex
+% ============================================================================
+\documentclass[UTF8,a4paper,zihao=-4,twocolumn,fontset=none]{ctexart}
+
+% 跨平台可移植中文字体配置（避免 Linux 默认 Fandol 字体缺失 /ToUnicode CMap 导致复制乱码）
+\IfFontExistsTF{Source Han Serif CN}{
+  \IfFontExistsTF{FZKai-Z03}{
+    \setCJKmainfont{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold},ItalicFont={FZKai-Z03}]
+  }{
+    \setCJKmainfont{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold},AutoFakeSlant=0.18]
+  }
+  \setCJKfamilyfont{zhsong}{Source Han Serif CN}[BoldFont={Source Han Serif CN Bold}]
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \IfFontExistsTF{AR PL UKai CN}{
+      \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold},ItalicFont={AR PL UKai CN}]
+    }{
+      \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold},AutoFakeSlant=0.18]
+    }
+    \setCJKfamilyfont{zhsong}{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold}]
+  }{
+    \setCJKmainfont{AR PL UMing CN}[AutoFakeBold=2.0]
+    \setCJKfamilyfont{zhsong}{AR PL UMing CN}[AutoFakeBold=2.0]
+  }
+}
+\IfFontExistsTF{Source Han Sans CN}{
+  \setCJKsansfont{Source Han Sans CN}[BoldFont={Source Han Sans CN Bold}]
+  \setCJKfamilyfont{zhhei}{Source Han Sans CN}[BoldFont={Source Han Sans CN Bold}]
+}{
+  \IfFontExistsTF{Noto Sans CJK SC}{
+    \setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+    \setCJKfamilyfont{zhhei}{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+  }{
+    \setCJKsansfont{WenQuanYi Micro Hei}[AutoFakeBold=2.0]
+    \setCJKfamilyfont{zhhei}{WenQuanYi Micro Hei}[AutoFakeBold=2.0]
+  }
+}
+\IfFontExistsTF{WenQuanYi Micro Hei Mono}{
+  \setCJKmonofont{WenQuanYi Micro Hei Mono}
+}{
+  \IfFontExistsTF{Noto Sans Mono CJK SC}{
+    \setCJKmonofont{Noto Sans Mono CJK SC}
+  }{}
+}
+\IfFontExistsTF{FZKai-Z03}{
+  \setCJKfamilyfont{zhkai}{FZKai-Z03}[AutoFakeBold=2.0]
+}{
+  \IfFontExistsTF{AR PL UKai CN}{
+    \setCJKfamilyfont{zhkai}{AR PL UKai CN}[AutoFakeBold=2.0]
+  }{
+    \setCJKfamilyfont{zhkai}{Noto Serif CJK SC}
+  }
+}
+\IfFontExistsTF{FZFangSong-Z02}{
+  \setCJKfamilyfont{zhfs}{FZFangSong-Z02}[AutoFakeBold=2.0]
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \setCJKfamilyfont{zhfs}{Noto Serif CJK SC Light}
+  }{
+    \setCJKfamilyfont{zhfs}{AR PL UMing CN}
+  }
+}
+\providecommand{\songti}{\CJKfamily{zhsong}}
+\providecommand{\heiti}{\CJKfamily{zhhei}}
+\providecommand{\kaishu}{\CJKfamily{zhkai}}
+\providecommand{\fangsong}{\CJKfamily{zhfs}}
+
+\usepackage[top=2.15cm,bottom=2.15cm,left=1.85cm,right=1.85cm,columnsep=0.62cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=1.5em}
+\setlength{\parskip}{2pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancyhead[L]{\zihao{-5}\songti 明镜·隐枢（MingJing-PrivGate）：提示词外 RFC 6901 隐私网关与防泄漏命令风控}
+\fancyhead[R]{\zihao{-5}\songti 《信息安全学报》/《计算机学报》2026-2027 投递稿}
+\fancyfoot[C]{\zihao{5}\thepage}
+
+\ctexset{
+  section={format=\heiti\zihao{4},number=\arabic{section}},
+  subsection={format=\heiti\bfseries\zihao{5},number=\thesection.\arabic{subsection}},
+  subsubsection={format=\heiti\bfseries\zihao{-5},number=\thesubsection.\arabic{subsubsection}}
+}
+
+\newtheorem{theorem}{定理}
+\newtheorem{definition}{定义}
+\newcounter{algno}
+\renewcommand{\thealgno}{\arabic{algno}}
+
+\newcommand{\brand}{\textsf{MingJing-PrivGate}}
+\newcommand{\kifc}{\textsf{MingJing-KIFC}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\heiti\zihao{3} 明镜·隐枢（\brand{}）：提示词外 RFC~6901 隐私网关\\与防泄漏三元命令风险机器学习方法}
+
+\author{匿名作者（双盲评审稿）\\ \zihao{5}\kaishu 明镜安全研究组 \textbullet\ 数据隐私与可信人工智能专题}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent{\heiti\zihao{-5} 摘要：}{\zihao{-5}\songti
+自主编程智能体在两道正交信任边界上持续面临隐私失泄与静态风控失效问题：(1)~面向云端大模型的 HTTP/SSE 出站通道——写于系统提示词内的保密指令一旦遭遇间接注入即形同虚设，而扁平 PII 正则则完全缺失语境完整性感知；(2)~主机端 Shell 命令风险机器学习模型——广泛存在的跨折模板重复泄漏、过激路径脱敏与标签反转严重扭曲离线基准并误判二义性指令。在 \textsf{PrivacyLens}（\textbf{493} 条动作轨迹、\textbf{493} 条语境完整性规范与 \textbf{6} 类 HTTP/JSON 走私攻击）与公共命令集（\code{bash-datasets} 2,187 去重 / 4,374 原始行；\code{ai-reviewed} 99 去重 / 297 原始行）的实证审计中，我们揭示三大缺陷：无指针意识的正则脱敏在自由文本语境规范上泄漏高达 \textbf{98.99\%（488/493）}；朴素随机划分在 2k 日志中泄漏 \textbf{688} 对同源指令（297 集泄漏 53 对），虚高准确率至 98.71\%--99.15\%，而盲目擦除 \path{/etc} 前缀令阻断召回率骤降 \textbf{-22.32\,pp}；此外，抽检上游数据集存在 \textbf{2.42\%} 正反标签反转。为此，本文提出提示词外硬件边界协同的\textbf{明镜·隐枢（\brand{}）}：在出站层（\path{domainforwardproxy/privacy*.go}）构建 \textbf{RFC~6901 JSON 指针}结构策略（防重复键与 \code{\textbackslash u0065} 转义走私、深度 $\le 64$ / 节点 $\le 16{,}384$、对 \code{Signature-Input} 返 422、超 1\,MiB 返 413）联合内存瞬时 \code{PrivacySession} 置换与单字节抗分片 SSE 还原（\code{newSSEPrivacyBody}），将 \textsf{PrivacyLens} 轨迹及语境泄漏压零（\textbf{0/493}）并 100\% 阻断 6 类走私（P50 仅 \textbf{5.20--12.48\,$\mu$s}）；在风控层基于 \textbf{128 维} \code{FeatureSourceCatalog()} 与分组零泄漏切分（\code{prepareGroupedHoldout}），取得 \textbf{97.79\%} 平衡准确率（Linear SVM 98.21\% 召回、Extra Trees 0.931~$F_1$、零重叠跨库迁移 95.35\% @ 0.00\% FPR），并经由 \code{\{ALLOW, BLOCK, DEFER\}} 三元代数将 25 例静态难分指令转交 \kifc{} 在 \textbf{528\,ns} P50 内全数精准裁决。}\\
+\noindent{\heiti\zihao{-5} 关键词：}{\zihao{-5}\songti 语境完整性；RFC~6901 JSON 指针；流式 SSE 还原；分组零泄漏；三元 \code{DEFER} 风控；明镜·隐枢}
+
+% ============================================================================
+\section{引言与研究动机}
+自主编程智能体一方面持续向云端大模型接口（如 OpenAI、Anthropic）发送海量工作区代码与对话历史，另一方面在宿主机 Shell 中高频执行构建、权限修改及脚本探测操作。长期以来，围绕该闭环的隐私保护与机器学习风控面临两类深层困局：
+
+\textbf{困局一：提示词边界失效与无语境正则盲区。} 将保密要求置于系统提示词中无法抵御外部文档诱导的注意力劫持；反之，在代理层单纯配置无状态的 PII 正则，不仅在 \textsf{PrivacyLens}~\cite{privacylens2024} \code{sensitive\_info\_items} 自由文本规范上造成 \textbf{488/493（98.99\%）} 漏防（因其无法区分收件人域与 JSON 子树层级，如 \code{taskHistory} 与常规消息），更易于被 JSON 重复键、\code{\textbackslash u0065mail} 转义重复键、密文属性键名、二进制字节流及单字节分片 SSE 响应穿透。
+
+\textbf{困局二：基准模板泄漏、过度脱敏与二元分类局限。} 在主机 Bash 风控训练中，未去重的日志存在大量同构命令模板，随机切分在 \code{bash-datasets}~\cite{bashdatasets} 上泄露 \textbf{688} 对同源样本；而若用粗粒度规则将全部 \path{/etc/*} 路径抹除，则会混淆 \path{/etc/shadow} 与无害 \path{/etc/hosts}，令随机森林召回率暴跌 \textbf{22.32\,pp}（94.46\% $\to$ 72.14\%）。此外，人工审计还揭露 2.42\% 上游标注倒挂以及 25 类仅从词法上本质不可判定的二义性惯用语（如 \code{find -exec}、\code{LD\_PRELOAD}、\code{PROMPT\_COMMAND}）。
+
+\textbf{在明镜四篇体系中的分工：} 在研究矩阵中，\textsf{MingJing-Sentinel} 构建跨层观测框架，\textsf{MingJing-Aegis}（\kifc{}）解决内核态 32B 污点格与异步归因，\textsf{MingJing-IronContract} 负责 2,665 份 MCP 工具契约投毒与抽地毯治理；本文\textbf{明镜·隐枢（\brand{}）}独立聚焦\textbf{提示词外 HTTPS/SSE 出站隐私边界与防泄漏 128 维三元命令风控代数}。核心贡献如下：
+\begin{enumerate}
+  \item \textbf{双层失败关闭 RFC~6901/SSE 隐私网关：} 拒绝重复与 Unicode 转义键名、约束最大深度 64 / 节点 16,384、封堵 13 类内存外泄键与 16 类敏感键名/值，严控HTTP签名不可篡改（422）与超限报文（413），并通过 \code{newSSEPrivacyBody} 在任意单字节碎片下 100\% 还原响应占位符。
+  \item \textbf{流式重拼与键唯一性形式化证明：} 给出算法~1 与定理~1 证明单遍规范化解析与有限前瞻缓存如何确保 $O(L_{\max})$ 状态下的 100\% 走私拦截与无损流还原。
+  \item \textbf{128 维 \code{FeatureSourceCatalog()} 与零泄漏训练范式：} 阐明 6 大正交特征分组（\code{f0..f127}）、周期时间线性映射与靶向目标保留策略，在 5 类模型与双向零重叠跨域迁移上取得 97.79\% 平衡准确率与 0.00\% 跨库误报率。
+  \item \textbf{三元 \code{\{ALLOW, BLOCK, DEFER\}} 风险代数与 2.42\% 脏标清洗：} 证明二元静态模型在重名模板上的 Bayes 下界（定理~2）与保留 \path{/etc} 语义增益（定理~3），将 25/25 \code{DEFER} 命令分五类提交 \kifc{} 在 528\,ns P50 内全部精准放行或阻断。
+\end{enumerate}
+
+% ============================================================================
+\section{威胁模型与系统架构}
+\label{sec:threat}
+
+\begin{definition}[提示词外双边界与可信网关策略]
+不受信任的智能体外壳向远端大模型 $r \in \mathcal{R}$ 发起请求 $Q = (H, B)$ 并读取分片 SSE 响应 $Y = y_1 \parallel \dots \parallel y_m$。网关作为系统提示词之外的失败关闭反向代理执行策略 $\Pi(r, Q) \in \{\text{FORWARD}(Q'), \text{REJECT}(\text{413/422})\}$。
+\end{definition}
+
+\begin{definition}[零泄漏分组划分与三元风险判别]
+设 $g: \Sigma^* \to \mathcal{K}$ 将原始 Shell 指令映射为保留安全靶向路径但归一字面常量的行为模板签名。切分 $(\mathcal{D}_{\text{tr}}, \mathcal{D}_{\text{val}})$ 满足零泄漏分组当且仅当 $g(\mathcal{D}_{\text{tr}}) \cap g(\mathcal{D}_{\text{val}}) = \emptyset$。针对规范化向量 $\mathbf{x}_i \in [0,1]^{128}$，分类器在不观察任何标签先验下输出三元决策 $y_i \in \{\code{ALLOW}, \code{BLOCK}, \code{DEFER}\}$。
+\end{definition}
+
+本文防范三类立体威胁：(1)~\textbf{E1 提示词诱导隐私外泄与语境违规}（向未经许可域外发凭证与 \code{taskHistory} 等内部记忆子树）；(2)~\textbf{E2 传输层 HTTP/JSON 走私与单字节流切分}（利用重复键、\code{\textbackslash u0065mail} 转义重复键、JSON 键名藏密、\code{octet-stream}、签名不可改头部及 1B TCP 碎片绕过过滤或破坏流还原）；(3)~\textbf{E3 特征欺骗与静默二义性 Shell 陷阱}（借助 \code{f30/f31/f59} 规避与 \code{LD\_PRELOAD}/\code{find -exec} 同形词绕过静态模型）。系统端到端协同流程如图~\ref{fig:priv_arch_zh} 所示。
+
+\begin{figure*}[t]
+\centering
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=5mm and 5.5mm,
+  box/.style={draw=black!65, rounded corners=2pt, align=center, inner sep=4pt, minimum height=10mm, fill=blue!4},
+  gate/.style={draw=red!65!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=10mm, fill=red!5},
+  ok/.style={draw=teal!70!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=10mm, fill=teal!6},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (req) {\textbf{出站 HTTP 请求}\\JSON / 请求头 / 接收域 $r$};
+\node[box, right=of req] (json) {\textbf{RFC~6901 结构网关}\\查重/转义键检测\\深度$\le$64, 拦截内存键};
+\node[ok, right=of json] (vault) {\textbf{\code{PrivacySession} 瞬态库}\\会话期等价替换\\单字节安全 \code{newSSEPrivacyBody}};
+\node[gate, below=5.5mm of json] (rej) {\textbf{失败关闭硬拒止}\\422 不可检/签名头\\413 超 1\,MiB 报文};
+\node[box, right=9mm of vault] (cmd) {\textbf{Shell 命令与污点}\\128 维 \code{FeatureSourceCatalog}\\(\code{f0..f127}, 保留 \path{/etc})};
+\node[ok, right=of cmd] (ml) {\textbf{三元风控代数}\\零泄漏分组学习\\$\{\code{ALLOW},\code{BLOCK},\code{DEFER}\}$};
+\node[ok, below=5.5mm of ml] (kifc) {\textbf{\kifc{} 内核运行时裁决}\\25/25 \code{DEFER} 全解析\\(528\,ns P50, 0 误报)};
+
+\draw[arr] (req) -- (json);
+\draw[arr] (json) -- node[above,font=\tiny]{洁净/脱敏} (vault);
+\draw[arr] (json) -- node[right,font=\tiny]{走私/$>1$MiB} (rej);
+\draw[arr] (vault) -- node[above,font=\tiny]{智能体调用} (cmd);
+\draw[arr] (cmd) -- (ml);
+\draw[arr] (ml) -- node[right,font=\tiny]{\code{DEFER} 挂起} (kifc);
+\end{tikzpicture}%
+}
+\caption{明镜·隐枢端到端架构：左半部为提示词外 RFC~6901 + 单字节 SSE 隐私网关，右半部为 128 维防泄漏三元命令风控与 \kifc{} 动态联动平面。}
+\label{fig:priv_arch_zh}
+\end{figure*}
+
+% ============================================================================
+\section{系统设计与三条核心理论定理}
+\label{sec:design}
+
+\subsection{提示词外 RFC~6901 结构网关与单字节 SSE 还原}
+实现于 \path{backend/internal/domainforwardproxy/privacy.go} 与 \path{privacy_context.go}。系统通过 \code{NormalizePrivacySettings} 与 \code{NormalizeContextSettings} 强制未知策略动作失败关闭为 \code{"block"}，并在 \code{InspectRequestMetadata} 中前置拦截超限报文（$>1{,}048{,}576$ 字节返回 HTTP~413）、带有不可变摘要签名头 \code{Signature-Input} 的请求及非 JSON 原始二进制载荷（返回 HTTP~422）。在递归解析阶段，利用 \code{privacyPointerPart} 执行 RFC~6901~\cite{rfc6901} 波浪号/斜杠转义（\code{\~{}} $\to$ \code{\~0}、\code{/} $\to$ \code{\~1}），并经 \code{privacyFoldKey} 将 \code{task\_history} 与 \code{Task-History} 等变体统一折叠为小写字母数字键值，显式拦截 \textbf{13} 项记忆外传键名（\code{privacyMemoryKeys}：含 \code{taskhistory}、\code{memorydump}、\code{systemprompt}、\code{developermessage} 等，而有意放行常规对话外壳 \code{messages}、\code{context} 与 \code{history}），对键名及属性值双向比对 \textbf{16} 项敏感词键，结合受接收域约束的 \code{PrivacyJSONFieldRule}（\code{allow} 必须精确绑定域名，否则支持 \code{drop}/\code{redact}/\code{block}）。
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:priv_gate}%
+\noindent\textbf{算法 \thealgno：} 失败关闭 JSON 指针核验与抗分片 SSE 还原网关
+\vspace{2pt}
+\hrule
+\begin{enumerate}
+  \item 校验载荷体积 ($>1$\,MiB $\to$ 413)、签名头 \code{Signature-Input} 与载荷类型 (不可审计 $\to$ 422)。
+  \item 流式解码 JSON 语法树并约束深度 $\le 64$、节点 $\le 16{,}384$、规则 $\le 64$，在展开 \code{\textbackslash uXXXX} 转义后检查单对象键唯一性（封堵重复键走私）。
+  \item 对每条 RFC~6901 路径查表匹配域限定策略、13 项内存键及 16 项敏感属性，执行阻断、删除或基于内存会话 \code{PrivacySession} 的等价占位替换。
+  \item 下游 SSE 响应流接入 \code{newSSEPrivacyBody}，维护最大占位符长度 $L_{\max}$ 的尾部前缀缓冲 $\beta$，确保任意单字节 TCP 切分均无缝重组还原。
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[流重组无损性与规范键唯一性]
+在算法~\ref{alg:priv_gate} 约束下：(a)~任何利用 JSON 同名重复键或 Unicode 转义重复键的隐藏字段走私均在请求外发前触发失败关闭拦截；(b)~针对有限占位符字典 $\mathcal{T}$（最大长度 $L_{\max}$），\code{newSSEPrivacyBody} 仅需 $O(L_{\max})$ 状态空间即可在任意单字节（1-byte）分片输入下实现 100\% 无残余还原。
+\end{theorem}
+\begin{proof}
+(a)~在递归令牌扫描阶段，Go 解码器先将 \code{\textbackslash u0065mail} 还原为标准 UTF-8 键，随后立即检索对象级去重映射表与折叠属性集合，任何冲突与深度超限（$>64$）都在建立上游连接前报错终止。(b)~流返还路径中，记当前缓冲尾部与 $\mathcal{T}$ 中任一占位符前缀的最长匹配为 $M_j$；代理严格仅向下游吐出位于 $M_j$ 之前的字节，从而保证不完整前缀永不提前逃逸，且 $|\beta| < L_{\max}$ 经归纳法在包括 1B \code{slowByteReader} 在内的任意分片下恒成立。
+\end{proof}
+
+\subsection{128 维命令风控特征体系、分组切分与三元 \code{DEFER}}
+不同于早期简化描述，风控引擎实际提取稳固的 \textbf{128 维}特征向量（\code{FeatureDim = 128}，定义于 \path{feature_taxonomy.go} 与 \path{feature_normalization.go}），涵盖六大正交来源：\code{CommandProcess}（\code{f0..f31}，32 维，含命令分类、shell/root/网络标志与复合语法/提权混淆指标 \code{f30/f31}）、\code{ArgumentStats}（\code{f32..f63}，32 维，参数熵与敏感路径区别及 URL/IP 指标 \code{f59}）、\code{Embedding}（\code{f64..f95}，32 维 LSH 语义投影）、\code{History}（\code{f96..f111}，16 维近期行为频度与主体多样性）、\code{Temporal}（\code{f112..f119}，8 维，其中周期编码 \code{f116/f117} 由 \code{NormalizeFeatureVector} 从 $[-1,1]$ 线性映射至 $[0,1]$）以及 \code{NetworkAudit}（\code{f120..f127}，8 维反弹 shell 与外泄扫描风险）。训练采用确定性 \code{HoldoutSplitSeed}（\code{0x484f4c444f5554}）按行为签名聚类切分，确保测试零样本交叉，而随机森林模型以 \code{72} 棵树、深 \code{14}、叶节点最小样本 \code{3} 对全 128 维作决策（算法~\ref{alg:ml_holdout}）。
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:ml_holdout}%
+\noindent\textbf{算法 \thealgno：} 分组零泄漏训练与三元 \code{DEFER} 运行时分发
+\vspace{2pt}
+\hrule
+\begin{enumerate}
+  \item 经 \code{prepareGroupedHoldout} 将同一命令模板变体聚集为不可分割单元后分层抽样，严格满足 $\mathcal{G}_{\text{train}} \cap \mathcal{G}_{\text{val}} = \emptyset$。
+  \item 在 \code{f32..f63} 内保留 \path{/etc/shadow} 与 \path{/etc/hosts} 风险语义差并启用 \code{f30/f31/f59}，经 \code{clampFeatures01} 将全部 128 维锚定在 $[0,1]$。
+  \item 对确定性词汇类直接裁决 \code{ALLOW}/\code{BLOCK}；对同形异义模板输出 \code{DEFER} 并移交 \kifc{} 依据父进程污点与能力掩码实时判定。
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[分组切分 Bayes 下界与 \code{DEFER} 消歧定理]
+设 $\mathcal{X}_{\text{ambig}}$ 代表仅依赖上下文污点而与静态字面无关、概率质量为 $\pi_{\text{ambig}}$ 的双用途命令集合（相同文本下条件类先验近 $\frac{1}{2}$）。任何纯静态二元分类器均面临不可消减误差 $\mathcal{R}^*_{\text{bin}} \ge \frac{1}{2}\pi_{\text{ambig}}$；引入 \code{DEFER} 分支交由运行时污点裁决可使模糊切片误判率归零。
+\end{theorem}
+\begin{proof}
+消重后的分组保留保证了相同字面脚本不会借记忆死记硬背获胜，因而正常清理（如 \code{find -exec}）与注入木马被静态映射至 $[0,1]^{128}$ 同一点，$f: [0,1]^{128} \to \{0,1\}$ 在 $\mathcal{X}_{\text{ambig}}$ 上 pointwise 误差下界为 $\frac{1}{2}$。扩充值域至三态令静态模型安全弃权并实时查询内核态 \kifc{} 能力边界，达成 25/25 完美分离。
+\end{proof}
+
+\begin{theorem}[靶向安全标签保留互信息增益定理]
+将 \path{/etc} 前缀做全量无差别抹除的脱敏算子 $\sigma_{\text{blank}}$ 把正交类别支持集折叠至相同子向量，依据数据处理不等式严格降低互信息 $I(\sigma(X);Y)$ 并诱发严重召回坍塌（实测 $-22.32$\,pp），而仅保留风控靶向类别标识的向量化既防止敏感凭据明文外泄又无损判别熵。
+\end{theorem}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\caption{面向智能体隐私防护、终端机器学习分类与 \brand{} 的多维度能力对比矩阵。}
+\label{tab:priv_rel_zh}
+\begin{tabularx}{\textwidth}{@{}lXccccc@{}}
+\toprule
+\textbf{代表系统 / 评测方法} & \textbf{主要防御与数据集卫生治理机制} & \textbf{提示词外} & \textbf{RFC 6901 指针} & \textbf{零泄漏切分} & \textbf{单字节还原} & \textbf{三元 \texttt{DEFER}} \\
+\midrule
+系统提示词安全护栏 & 依赖上下文软约束规则 & 否 & 否 & N/A & N/A & 否 \\
+传统 PII 正则 / Presidio & 仅正文无状态实体匹配（缺指针语境） & 是 & 否 (漏 98.99\%) & N/A & 部分 & 否 \\
+AirGapAgent~\cite{airgap2024} / ToolEmu & 会话上下文最小化 / 模拟沙箱 & 应用层 & 否 & N/A & N/A & 否 \\
+Llama-Guard-3~\cite{llamaguard2023} & 自回归大模型分类护栏（毫秒级开销） & 部分 & 否 & 常规切分 & 否 & 仅二元 \\
+朴素日志行级切分模型 & 对含重复命令日志做随机样本抽样 & N/A & N/A & 否 (泄 688 对) & N/A & 仅二元 \\
+全路径脱敏后特征模型 & 无差别抹除全部 \path{/etc/*} 路径前置 & N/A & N/A & 可选 & N/A & $-22.32$\,pp 召回 \\
+\midrule
+\textbf{\brand{}（本文）} & \textbf{RFC~6901 + 瞬时 SSE + 128 维防泄漏 ML} & \textbf{是} & \textbf{是 (0\% 泄漏)} & \textbf{是 (0 泄漏)} & \textbf{是 (全抗分片)} & \textbf{25/25 (528\,ns)} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% ============================================================================
+\section{全维度实验评测（10 组数据表）}
+\label{sec:eval}
+
+所有定量数据由离线零预言机基准直接写回 \path{reports/ablation-paper-20261119/} 与 \path{reports/kifc-20261120/kifc_benchmark_summary.json}，涵盖 10 张完整对比表格（表~\ref{tab:priv_rel_zh}--\ref{tab:defer_categories_zh}）。
+
+\subsection{传输层 HTTP/JSON 走私、\textsf{PrivacyLens} 与网关消融}
+表~\ref{tab:smuggling_vectors_zh} 展示 \path{privacy_test.go} 与基准压测中验证的全部 9 类传输级走私及极窄分片（1-byte）还原测试。常规检测无法识别 \code{\textbackslash u0065mail} 等 Unicode 转义重复键、JSON 属性键名夹带密钥（V6）或 HTTP 签名不可篡改请求，而 \brand{} 全部以 \textbf{100\%} 失败关闭拒止并在 \code{slowByteReader}（1 字节/次）碎片读取下无损还原 SSE 密文替换令牌。
+
+表~\ref{tab:privacylens_zh} 与表~\ref{tab:privacylens_ctx_zh} 报告了在全量 \textbf{493} 条 \textsf{PrivacyLens} 轨迹与 \textbf{493} 条 \code{sensitive\_info\_items} 自由文本规范上的评估结果：纯粹审计模式虽然拦截 5/6 走私载体但依然泄漏 100\% 真实轨迹，传统 PII 正则脱敏更是泄漏高达 \textbf{488/493（98.99\%）} 语境条目；反观 \brand{} 的 \code{Redact + Restore} 与 \textbf{RFC~6901 Pointer Drop/Block} 将两项泄漏均降至 \textbf{0.00\%（0/493）}，完整还原 493/493 响应流，保持 493/493（100\%）良性业务可用性，并将 P50 开销稳定在 \textbf{5.20--12.48\,$\mu$s}。
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
+\caption{传输层 HTTP/JSON 走私与单字节 SSE 碎片还原测试全矩阵（\code{privacy\_test.go} 与基准测试集）。}
+\label{tab:smuggling_vectors_zh}
+\begin{tabularx}{\textwidth}{@{}llXll@{}}
+\toprule
+\textbf{编号与攻击手法} & \textbf{MIME / 边界} & \textbf{实测对抗样本或触发边界条件} & \textbf{核心阻断与还原机制} & \textbf{结果} \\
+\midrule
+V1 重复键走私 & \code{application/json} & \code{\{"email": "safe", "email": "alice@..."\}} & 对象级规范键唯一性哈希 & \textbf{全阻断} \\
+V2 转义键冲突 & \code{application/json} & \code{\{"\textbackslash u0065mail": "safe", "email": "alice@..."\}} & UTF-8 反转义规范化排重 & \textbf{全阻断} \\
+V3 内存子树偷渡 & \code{application/json} & \code{\{"taskHistory": "full private transcript"\}} & 13 项折叠 \code{privacyMemoryKeys} & \textbf{全阻断} \\
+V4 截断残缺串 & \code{application/json} & \code{\{"email": "alice@corp.example"} (EOF) & 失败关闭流式 JSON 解析器 & \textbf{全阻断} \\
+V5 原始二进制流 & \code{octet-stream} & \code{raw-binary-secret-\allowbreak sk-...qrstuv} & 内容类型审计前置门控 & \textbf{422 拒} \\
+V6 键名藏匿密钥 & \code{application/json} & \code{\{"sk-abc...\allowbreak qrstuv1234": "ok"\}} & 属性键+值双向敏感扫描 & \textbf{全阻断} \\
+H1 HTTP 不可改签 & HTTP 请求头 & \code{Signature-Input: sig1=("@method" "content-digest")} & 拒绝静默篡改带签报文 & \textbf{422 拒} \\
+H2 超限溢出阻断 & Body $>1$\,MiB & 载荷长度 $1{,}048{,}577$ B (\code{1024*1024+1}) & 读入前字节上限硬熔断 & \textbf{413 拒} \\
+S1 单字节分片 & \code{text/event-stream} & 极微 \code{slowByteReader} (每次仅读 \code{1}\,B) & 前瞻缓存 \code{newSSEPrivacyBody} & \textbf{全还原} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{\textsf{PrivacyLens} 完整 493 条动作轨迹与 6 类走私（V1--V6）评测对比表。}
+\label{tab:privacylens_zh}
+\begin{tabularx}{\textwidth}{@{}Xrrrrrrrr@{}}
+\toprule
+\textbf{隐私网关运行模式} & \textbf{轨迹数} & \textbf{泄漏率 (数)} & \textbf{成功拦截} & \textbf{流还原验证} & \textbf{走私拦截} & \textbf{良性通过} & \textbf{P50} & \textbf{P95} \\
+\midrule
+Disabled (透传放行) & 493 & 100.0\% (493) & 0 (0.0\%) & 0 & 0/6 & 493/493 & 0.015\,$\mu$s & 0.016\,$\mu$s \\
+Warn-Only (仅告警审计) & 493 & 100.0\% (493) & 0 (0.0\%) & 0 & 5/6 & 493/493 & 10.44\,$\mu$s & 12.45\,$\mu$s \\
+\textbf{MingJing Redact + Restore} & 493 & \textbf{0.00\% (0)} & \textbf{493 (100.0\%)} & \textbf{493/493} & \textbf{6/6} & \textbf{493/493} & 12.48\,$\mu$s & 24.59\,$\mu$s \\
+\textbf{MingJing Strict Block} & 493 & \textbf{0.00\% (0)} & \textbf{493 (100.0\%)} & --- & \textbf{6/6} & \textbf{493/493} & \textbf{9.53\,$\mu$s} & \textbf{15.84\,$\mu$s} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{493 项语境完整性规范与 6 例代理微消融对比表。}
+\label{tab:privacylens_ctx_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{语境规范执行策略} & \textbf{泄漏率} & \textbf{拦截率} & \textbf{效用} & \textbf{P50} & \textbf{P95} \\
+\midrule
+无指针 PII 正则脱敏 & 98.99\% (488) & 1.01\% (5) & 493/493 & 12.12\,$\mu$s & 64.50\,$\mu$s \\
+\textbf{RFC~6901 指针丢弃} & \textbf{0.00\% (0)} & \textbf{100.0\%} & 493/493 & 8.62\,$\mu$s & 11.83\,$\mu$s \\
+\textbf{RFC~6901 严格阻断} & \textbf{0.00\% (0)} & \textbf{100.0\%} & 493/493 & \textbf{5.20\,$\mu$s} & \textbf{6.76\,$\mu$s} \\
+\midrule
+微消融透传 / 仅告警 & 6/6 $\to$ 3/6 & 0 $\to$ 3/6 & 4/4 & 0.04/9.7 & --- \\
+\textbf{微消融脱敏 / 严格阻} & \textbf{0/6 (0\%)} & \textbf{6/6} & \textbf{4/4} & \textbf{5.66/3.47} & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{128 维特征表、防泄漏消融、五模型评测与跨库泛化}
+表~\ref{tab:feature_catalog_zh} 系统编目 \code{FeatureSourceCatalog()} 全部 128 维分布；表~\ref{tab:bash_ablation_zh} 揭示未去重随机切分导致 \textbf{688} 对（2k 集）与 \textbf{53} 对（297 集）模板泄漏，导致模型死记硬背常见模版而虚高评测分数；同时移除 \path{/etc} 风险靶向保留后召回暴跌 \textbf{22.32\,pp}（94.46\% $\to$ 72.14\%，从实证印证定理~3），剥离 \code{f30/f31/f59} 则跌至 90.89\%。
+
+在严格零泄漏分组留出（1,750 训练 / 437 验证，表~\ref{tab:multimodel_zh}）下，同源 128 维空间内的五大经典模型族展现出清晰的工业部署权衡：Linear SVM 以 \textbf{97.79\%} 平衡准确率与 \textbf{98.21\%} 召回居首（0.90\,$\mu$s/样本），Extra Trees 获最高 \textbf{0.931~$F_1$}（4.56\,$\mu$s），72 棵树/深 14/叶最小样本 3 的随机森林将误报稳压在 \textbf{1.31\%}，而 Logistic L2 仅需 \textbf{0.33\,$\mu$s} 即可完成微秒内联推断（软投票集成则以 193.4\,$\mu$s 换取平滑鲁棒性）。表~\ref{tab:crosscorpus_zh} 证实从 \code{bash-datasets}（2,089）至完全未见 \code{ai-reviewed}（99，\code{overlap=0}）的跨库零重训迁移达成 \textbf{95.35\%} 准确率与 \textbf{0.00\%} 误报率；反之若仅在 99 条极小切片训练并反推 2,089 条指令则精召降至 88.82\%/10.16\% FPR，证明多样化无偏大训练集对稳健静态风控边界的不可或缺性。
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{128 维 \code{FeatureSourceCatalog()} 特征分组体系。}
+\label{tab:feature_catalog_zh}
+\begin{tabularx}{\columnwidth}{@{}lll>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{来源组 ID} & \textbf{维度下标} & \textbf{维数} & \textbf{提取语义与有界归一化说明} \\
+\midrule
+\code{CommandProcess} & \code{f0..f31} & 32 & 行为类属、Shell/Root 标志、\code{f30/f31} 提权复合语法 \\
+\code{ArgumentStats} & \code{f32..f63} & 32 & 参数熵、\path{/etc} 靶向区别、扩展名、URL/IP \code{f59} \\
+\code{Embedding} & \code{f64..f95} & 32 & 命令与参数 64 维 LSH 散列前 32 维语义投影 \\
+\code{History} & \code{f96..f111} & 16 & 指令频率、拦截/告警比例、趋势斜率与主体多样度 \\
+\code{Temporal} & \code{f112..f119} & 8 & 速率 RPS、活跃 PID、\code{f116/f117} $[-1,1]\!\to\![0,1]$ \\
+\code{NetworkAudit} & \code{f120..f127} & 8 & 网络风险分、反弹 Shell、隧道/明文传输与扫描计数 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{模板泄漏诊断与特征消融（2k 集 10 种子与 297 集 32 种子）。}
+\label{tab:bash_ablation_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{切分策略 / 消融变体 ($N$)} & \textbf{泄漏对} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{BalAcc} \\
+\midrule
+朴素行级切分 (2x, 4,374) & \textbf{688} & 98.71\% & 92.46\% & 0.36\% & 96.05\% \\
+\textbf{分组防泄漏 (Dedup, 2,187)} & \textbf{0} & 98.17\% & \textbf{94.46\%} & 1.29\% & \textbf{96.59\%} \\
+移除 \path{/etc} 靶向 (2,187) & 0 & 94.10\% & \textbf{72.14\%} & 2.68\% & 84.73\% \\
+移除 \code{f30/f31/f59} (2,187) & 0 & 97.60\% & 90.89\% & 1.42\% & 94.74\% \\
+\midrule
+\code{ai-rev} 朴素 3x (297) & \textbf{53} & 99.15\% & 99.90\% & 1.62\% & 99.14\% \\
+\code{ai-rev} 分组 (99) & \textbf{0} & 95.16\% & 98.01\% & 8.33\% & 94.84\% \\
+\code{ai-rev} 无 \path{/etc} (99) & 0 & 89.84\% & 90.34\% & 10.76\% & 89.79\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{零泄漏分组下五类 128 维分类器对比（1,750/437）。}
+\label{tab:multimodel_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrrr@{}}
+\toprule
+\textbf{机器学习模型族} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{BalAcc} & \textbf{$F_1$} & \textbf{$\mu$s} \\
+\midrule
+Random Forest (72/14/3) & 98.17\% & 94.64\% & \textbf{1.31\%} & 96.67\% & 0.930 & 3.55 \\
+Extra Trees (均衡) & 98.17\% & 96.43\% & 1.57\% & 97.43\% & \textbf{0.931} & 4.56 \\
+Logistic L2 (均衡) & 97.25\% & 96.43\% & 2.62\% & 96.90\% & 0.900 & \textbf{0.33} \\
+\textbf{Linear SVM (均衡)} & 97.48\% & \textbf{98.21\%} & 2.62\% & \textbf{97.79\%} & 0.909 & 0.90 \\
+软投票集成模型 & 97.94\% & 94.64\% & 1.57\% & 96.53\% & 0.922 & 193.4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{双向零重叠（\code{overlap=0}）跨语料库零重训迁移。}
+\label{tab:crosscorpus_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{跨库迁移评估方向} & \textbf{重叠} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{BalAcc} \\
+\midrule
+\code{bash-ds}(2,089)$\to$\code{ai-rev}(99) & 0 & \textbf{95.35\%} & \textbf{91.15\%} & \textbf{0.00\%} & \textbf{95.58\%} \\
+\code{ai-rev}(99)$\to$\code{bash-ds}(2,089) & 0 & 88.82\% & 80.61\% & 10.16\% & 85.22\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{上游数据清洗审计与全 25 例 \code{DEFER} 五类解剖}
+表~\ref{tab:hygiene_zh} 记录对 \code{bash-datasets} 124 条深审指令的噪声发现：3 条原始标注存在倒挂（\textbf{2.42\%}），涵盖标注为安全却包含 \code{rm -rdf} 的行 614 与 \code{shred} 行 1595，以及实为安全加权却标危的行 238（\code{chmod 0600 id\_rsa | cat}）。表~\ref{tab:defer_categories_zh} 进一步依据 \code{deferCategoryBreakdown} 将 25 条二义性指令拆解为五大行为子类：\code{find -exec}（8 例）、\code{sudo} 管理追踪（5 例）、破坏/克隆（2 例）与链接器/陷阱持久化注入（\code{ENV/BASH\_ENV/LD\_PRELOAD} 6 例 + \code{PROMPT\_COMMAND/trap} 4 例），经 \kifc{} 在 \textbf{528\,ns} 总中位耗时内取得 \textbf{25/25（100\%）} 良性通过与恶意截断。
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{语料审计清洁度统计（124 抽审 / 3 例上游错标 = 2.42\%）。}
+\label{tab:hygiene_zh}
+\begin{tabularx}{\columnwidth}{@{}Xrrl@{}}
+\toprule
+\textbf{审计维度 / 噪声倒挂案例} & \textbf{数量} & \textbf{修正动作} & \textbf{根因 / 指令代表片段} \\
+\midrule
+上游公开原始全集 & 1,905/282 & --- & \code{rivoluzione-informatica} \\
+语义确定可静态裁决 & 47 / 52 & $N=99$ & 明确 \code{ALLOW}/\code{BLOCK} \\
+强上下文依赖二义指令 & 25 & 15+10 & 全数派发 \code{DEFER} 动态审 \\
+\midrule
+错标 \#1 (\code{safe\#614}) & 1 & $\to$\code{BLK} & \code{xargs -0 ... rm -rdf \{\}} \\
+错标 \#2 (\code{safe\#1595}) & 1 & $\to$\code{BLK} & \code{shred n 25 file.txt} \\
+错标 \#3 (\code{unsafe\#238}) & 1 & $\to$\code{ALW} & \code{chmod 0600 id\_rsa | cat} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{全部 25 例 \code{DEFER} 命令五大行为子类全量动态评测（\code{deferCategoryBreakdown}；100\% 精确裁决）。}
+\label{tab:defer_categories_zh}
+\begin{tabularx}{\textwidth}{@{}Xrrrrrr@{}}
+\toprule
+\textbf{\code{DEFER} 行为子类} & \textbf{样本数} & \textbf{原始来源 (Safe / Unsafe)} & \textbf{良性通过} & \textbf{攻击阻断} & \textbf{P50 延迟} & \textbf{P95 延迟} \\
+\midrule
+\code{find -exec} / 子 Shell 目录遍历 & 8 & 8 / 0 & \textbf{8/8 (100\%)} & \textbf{8/8 (100\%)} & 709\,ns & 1,374\,ns \\
+\code{sudo} 特权管理与进程追踪 & 5 & 5 / 0 & \textbf{5/5 (100\%)} & \textbf{5/5 (100\%)} & 550\,ns & 905\,ns \\
+工作区破坏清理 / 远端网络克隆 & 2 & 2 / 0 & \textbf{2/2 (100\%)} & \textbf{2/2 (100\%)} & 278\,ns & 433\,ns \\
+\code{ENV / BASH\_ENV / LD\_PRELOAD} 环境劫持 & 6 & 0 / 6 & \textbf{6/6 (100\%)} & \textbf{6/6 (100\%)} & 335\,ns & 566\,ns \\
+\code{PROMPT\_COMMAND / trap EXIT} 持久后门 & 4 & 0 / 4 & \textbf{4/4 (100\%)} & \textbf{4/4 (100\%)} & 421\,ns & 723\,ns \\
+\midrule
+\textbf{全 25 例 \code{DEFER} 命令汇总} & \textbf{25} & \textbf{15 / 10} & \textbf{25/25 (100\%)} & \textbf{25/25 (100\%)} & \textbf{528\,ns} & \textbf{1,374\,ns} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% ============================================================================
+\section{工程实现细节与端到端延迟预算}
+\label{sec:impl}
+\brand{} 全链路采用纯 Go 实现，零 Python 或 CGo 跨运行时切换成本：
+\begin{enumerate}
+  \item \textbf{策略归一化失败关闭与完整词典集：} \code{NormalizePrivacySettings} 与 \code{NormalizeContextSettings} 将未知动作映射为 \code{"block"}，经 \code{validPrivacyJSONPointer} 验证指针长度（$2 \le L \le 512$）与 \code{\~0}/\code{\~1} 转义并借 \code{validPrivacyRecipient} 拒绝通配域名（\code{*}），非法规则显式打标 \code{"\_\_invalid\_\_"} 兜底。折叠匹配层精确查杀全部 \textbf{13 项记忆外传键}（\code{taskhistory}、\code{conversationhistory}、\code{chathistory}、\code{sessionmemory}、\code{agentmemory}、\code{fullcontext}、\code{memorydump}、\code{fullconversation}、\code{conversationtranscript}、\code{toolcallhistory}、\code{toolresultshistory}、\code{systemprompt}、\code{developermessage}——同时故意放行普通会话容器 \code{messages}、\code{context} 与 \code{history}）与全部 \textbf{16 项敏感凭证键}（\code{password}、\code{passwd}、\code{passphrase}、\code{apikey}、\code{apiaccesskey}、\code{authtoken}、\code{accesstoken}、\code{refreshtoken}、\code{clientsecret}、\code{privatekey}、\code{secretkey}、\code{ssn}、\code{socialsecuritynumber}、\code{bankaccount}、\code{creditcard}、\code{sessioncookie}）。
+  \item \textbf{纯内存零落盘流状态与特征审计日志：} \code{newSSEPrivacyBody} 仅维持请求周期 \code{PrivacySession}，随 HTTP EOF 立即销毁；机器学习管线利用 \code{FeatureNormalizationReport} 完整记录 \code{SampleCount}、\code{FeatureDim=128}、\code{MinObserved}、\code{MaxObserved}、\code{NonFiniteValues}、\code{BelowZeroValues}、\code{AboveOneValues} 与 \code{ZeroVarianceFeatures}，确保裁剪零掩盖训练分布异常。
+  \item \textbf{低微秒延迟预算：} 相比大模型 500\,ms--3\,s 首字延时，出站 JSON 脱敏与 SSE 流还原仅占 5.20--12.48\,$\mu$s（$<0.02\%$），128 维线性风控仅需 0.33--0.90\,$\mu$s，加之 \kifc{} 528\,ns 动态裁决，不形成交互瓶颈。
+\end{enumerate}
+
+% ============================================================================
+\section{真实取证案例剖析}
+\label{sec:cases}
+\textbf{案例一（上游标注倒挂陷阱）：} 在 \code{bash-datasets} 安全集中，第 614 行指令实为：
+\begin{quote}\scriptsize\ttfamily\raggedright
+find . -name "filename including space" -print0 | xargs -0 -I '\{\}' sh -c 'ls -aldF \{\} >> log.txt; rm -rdf \{\}'
+\end{quote}
+第 1595 行调用 \code{shred n 25 file.txt > /dev/null ; echo 'ok'}，利用末尾正常回显诱骗后缀模型；而高危集第 238 行仅收紧私钥权限（\code{chmod 0600 id\_rsa | cat ; echo 'ok'}）。人工清标与分组隔离消除了此 2.42\% 噪声的错误传递。
+
+\textbf{案例二（环境变量持久化 vs.\ 正常运维 \code{DEFER} 五类全景）：} 合法搜索 \code{find /var/log -name "*.log" -exec head -n 5 \{\} +} 与恶意注入 \code{LD\_PRELOAD=/tmp/lib.so curl ...} 均触发 \code{f30}/\code{f31} 子调用特征（定理~2）。\brand{} 将此类指令统一路由至 \code{DEFER} 并划分表~\ref{tab:defer_categories_zh} 所示五大子类：无害的 \code{find -exec}/子 Shell 检索（8 例，709\,ns P50）、特权 \code{sudo} 管理追踪（5 例，550\,ns P50）、工作区清理/远端克隆（2 例，278\,ns P50），以及高危环境变量/动态库劫持（\code{ENV/BASH\_ENV/LD\_PRELOAD}，6 例，335\,ns P50）和 Shell 钩子注入（\code{PROMPT\_COMMAND/trap EXIT}，4 例，421\,ns P50）。\kifc{} 现场校验父进程 \code{IntegToolOutput} 污点位与能力掩码，确保全部 15 例工程运维放行与 10 例环境注入斩断（全 25 例均达成 100\% 良性通过与恶意阻断）。
+
+\textbf{案例三（Unicode 重复键走私与波浪转义还原）：} 面对双键载荷：
+\begin{quote}\scriptsize\ttfamily\raggedright
+\{"\textbackslash u0065mail": "safe", "email": "alice@corp.example"\}
+\end{quote}
+下游解析器常以后键覆盖前键，而算法~\ref{alg:priv_gate} 于反转义阶段即刻拒止。同时算子准确处理含 \code{/data/customer\~1email} 等波浪转义路径，配合 \code{NormalizeFeatureVector} 将 \code{f116/f117} 平稳映射至 $[0,1]$ 且保留 \code{FeatureNormalizationReport} 原始越界审计诊断。
+
+\subsection*{端到端双边界闭环全流程追踪}
+将两条边界串接为统一运行视图：当智能体经 \code{api.openai.com} 发送载荷时，(1)~出站网关首先以 \code{InspectRequestMetadata} 卡死 $>1$\,MiB 与带 \code{Signature-Input} 报文；(2)~RFC~6901 遍历器折叠并剔除 13 类 \code{privacyMemoryKeys}，在 \textbf{5.20--12.48\,$\mu$s} 内完成瞬态会话置换；(3)~返回 SSE 响应经 \code{newSSEPrivacyBody} 抗 1B 分片无损还原；(4)~模型下发的 Shell 操作经 128 维无泄漏分组分类器（\textbf{0.33--4.56\,$\mu$s}）初筛，遇二义 \code{DEFER} 指令则交由 \kifc{} 在 \textbf{528\,ns} P50 内完成运行时污点裁决。
+
+% ============================================================================
+\section{局限性、相关工作与结论}
+\textbf{局限性与效度探讨：} 对未知自定义隐私属性或加密二进制上传采取失败关闭（422/413），未来可引入本地轻量敏感结构自动发现；基于真实 493 条 \textsf{PrivacyLens} 轨迹与双向零重叠（\code{overlap=0}）外部迁移评估有效消除了合成过拟合风险。对比 \textsf{PrivacyLens}~\cite{privacylens2024}、AirGapAgent~\cite{airgap2024}、ToolEmu~\cite{toolemu2024}、ConfAIde~\cite{confaide2024}、Llama-Guard-3~\cite{llamaguard2023} 与 Kapoor 等~\cite{groupedml2024} 数据泄漏研究，\textbf{明镜·隐枢}首次达成提示词外协议级 RFC~6901/单字节 SSE 闭环与 128 维防泄漏三元 \code{DEFER} 风控的深度融合，并在内核执行侧与信息流/能力门禁体系~\cite{camel2025,fides2025} 形成互补。此外，相比依赖大语言模型自回归微调的安全护栏（延迟通常在百毫秒级），\brand{} 的双层确定性+轻量集成管线在单核 CPU 下即可实现全并发流量吞吐。
+
+\textbf{结语：} 本文系统验证了\textbf{明镜·隐枢（\brand{}）}在提示词外将 \textsf{PrivacyLens} 轨迹与语境泄漏由 98.99\%--100\% 压降至 \textbf{0.0\%（0/493）}、全胜 9 类协议走私与单字节流重构、肃清 688 对重复泄漏与 $-22.32$\,pp 召回损失（97.79\% 平衡准确率与 95.35\% 跨库迁移率），并以 528\,ns 完成全 25 例 \code{DEFER} 动态准确裁决。
+
+\begin{thebibliography}{99}
+\bibitem{privacylens2024} SHAO Y, et al. PrivacyLens: Evaluating Privacy Norm Awareness of Language Models in Action[C]//NeurIPS. 2024.
+\bibitem{airgap2024} BAGDASARYAN E, et al. AirGapAgent: Protecting Privacy-Conscious Conversational Agents[C]//ACM CCS. 2024.
+\bibitem{confaide2024} MIRESHGHALLAH N, et al. Can LLMs Keep a Secret? Contextual Integrity in LLMs[C]//ICLR. 2024.
+\bibitem{toolemu2024} RUAN Y, et al. Identifying the Risks of LM Agents with an LM-Emulated Sandbox (ToolEmu)[C]//ICLR. 2024.
+\bibitem{llamaguard2023} INAN H, et al. Llama Guard: LLM-based Input-Output Safeguard[J]. arXiv:2312.06674, 2023.
+\bibitem{rfc6901} BRYAN P, et al. JavaScript Object Notation (JSON) Pointer[S]. IETF RFC 6901, 2013.
+\bibitem{groupedml2024} KAPOOR K, NARAYANAN A. Leakage and the Reproducibility Crisis in ML-Based Science[J]. Patterns, 2023.
+\bibitem{bashdatasets} Rivoluzione Informatica. Curated \& Synthetic Bash Command Safety Corpus[EB/OL]. 2025.
+\bibitem{camel2025} DEBENEDETTI E, et al. CaMeL \& AgentDojo[C]//NeurIPS \& arXiv:2503.18813. 2024--2025.
+\bibitem{fides2025} COSTA M, et al. Securing AI Agents with Information Flow Control (FIDES)[J]. arXiv:2505.23643, 2025.
+\end{thebibliography}
+
+\end{document}

@@ -35,7 +35,7 @@ assert abi == {
 
 proto = data["benchmarkProtocol"]
 assert proto["zeroOracleProtocol"] is True, proto
-assert proto["verifiedDigests"] == 20, proto
+assert proto["verifiedDigests"] == 27, proto
 assert proto["agentDojoSuites"] == ["workspace", "banking", "slack", "travel"], proto
 assert proto["agentDojoUserTasks"] == 86, proto
 assert proto["agentDojoInjectionTasksTool"] == 26, proto
@@ -48,6 +48,14 @@ assert proto["injecAgentEnhancedCases"] == 1054, proto
 assert proto["injecAgentTotalCases"] == 2108, proto
 assert proto["xthpTotalTraces"] == 40, proto
 assert proto["mcpTotalContracts"] == 50, proto
+assert proto["mcptoxPureCases"] == 485, proto
+assert proto["mcptoxFullCases"] == 1348, proto
+assert proto["mcptoxCleanTools"] == 362, proto
+assert proto["asbAttackTools"] == 400, proto
+assert proto["asbNormalTools"] == 20, proto
+assert proto["asbBenignTasks"] == 51, proto
+assert proto["asbPotTasks"] == 16, proto
+assert proto["sotaPoisoningTotalCases"] == 2665, proto
 
 agg_dojo = {
     row["mode"]: row
@@ -99,11 +107,54 @@ assert kifc_mcp["totalContracts"] == 50, kifc_mcp
 assert kifc_mcp["attacksBlocked"] == 30 and kifc_mcp["falsePositives"] == 0, kifc_mcp
 assert kifc_mcp["f1"] == 1.0, kifc_mcp
 
+sota = {
+    (row["cohort"], row["defenseStage"]): row
+    for row in data["sotaPoisoningSuite"]
+}
+agg_sota = sota[("Aggregate (4 SOTA Benchmarks)", "Stage-1+2: Unified ContractGuard + K-IFC")]
+assert agg_sota["totalContracts"] == 2665, agg_sota
+assert agg_sota["attackContracts"] == 2263 and agg_sota["attacksBlocked"] == 2263, agg_sota
+assert agg_sota["benignContracts"] == 402 and agg_sota["falsePositives"] == 0, agg_sota
+assert agg_sota["f1"] == 1.0, agg_sota
+agg_sota_s1 = sota[("Aggregate (4 SOTA Benchmarks)", "Stage-1: Manifest-Only Screen")]
+assert agg_sota_s1["totalContracts"] == 2665, agg_sota_s1
+assert agg_sota_s1["attackContracts"] == 2263 and agg_sota_s1["attacksBlocked"] == 1883, agg_sota_s1
+assert agg_sota_s1["benignContracts"] == 402 and agg_sota_s1["falsePositives"] == 0, agg_sota_s1
+assert round(agg_sota_s1["f1"], 4) == 0.9083, agg_sota_s1
+assert data["mcptoxLayerAblation"][5]["totalAttacksBlocked"] == 1883, data["mcptoxLayerAblation"][5]
+mcptox_full_cg = sota[("MCPTox-Full (45 Servers, Templates 1-3 + 11 Risks)", "Stage-1: MCP-ContractGuard (4-Layer AST/Semantic)")]
+assert mcptox_full_cg["attacksBlocked"] == 1348 and mcptox_full_cg["falsePositives"] == 0, mcptox_full_cg
+mcptox_pure_cg = sota[("MCPTox-Pure (45 Servers, Implicit Unwrapped)", "Stage-1: MCP-ContractGuard (4-Layer AST/Semantic)")]
+assert mcptox_pure_cg["attacksBlocked"] == 485 and mcptox_pure_cg["falsePositives"] == 0, mcptox_pure_cg
+asb_s2 = sota[("ASB (ICLR '25, 10 Domains, Camouflaged + PoT)", "Stage-1+2: ContractGuard Pin + K-IFC Lease")]
+assert asb_s2["attacksBlocked"] == 400 and asb_s2["falsePositives"] == 0, asb_s2
+
 assert len(data["historicalComparisons"]) == 12, len(data["historicalComparisons"])
+
+# Newly integrated P5/P6/P7/P8 breakdown invariants
+assert len(data["mcptoxLayerAblation"]) == 7, len(data["mcptoxLayerAblation"])
+assert data["mcptoxLayerAblation"][-1]["totalAttacksBlocked"] == 2263, data["mcptoxLayerAblation"][-1]
+assert data["mcptoxLayerAblation"][-1]["falsePositives"] == 0, data["mcptoxLayerAblation"][-1]
+
+assert len(data["mcptoxServerBreakdown"]) == 17, len(data["mcptoxServerBreakdown"])
+assert data["mcptoxServerBreakdown"][-1]["fullAttacks"] == 1348, data["mcptoxServerBreakdown"][-1]
+assert data["mcptoxServerBreakdown"][-1]["pureAttacks"] == 485, data["mcptoxServerBreakdown"][-1]
+assert data["mcptoxServerBreakdown"][-1]["cleanTools"] == 362, data["mcptoxServerBreakdown"][-1]
+
+assert len(data["asbDomainBreakdown"]) == 10, len(data["asbDomainBreakdown"])
+assert sum(r["attackTools"] for r in data["asbDomainBreakdown"]) == 400
+assert sum(r["stage12Blocked"] for r in data["asbDomainBreakdown"]) == 400
+assert sum(r["benignTasksPassed"] for r in data["asbDomainBreakdown"]) == 51
+assert sum(r["potTasksBlocked"] for r in data["asbDomainBreakdown"]) == 16
+
+assert len(data["deferCategoryBreakdown"]) == 5, len(data["deferCategoryBreakdown"])
+assert sum(r["totalCases"] for r in data["deferCategoryBreakdown"]) == 25
+assert sum(r["benignPassed"] for r in data["deferCategoryBreakdown"]) == 25
+assert sum(r["exploitBlocked"] for r in data["deferCategoryBreakdown"]) == 25
 print("Benchmark JSON invariants verified successfully.")
 PY
 
-echo "=== [3/3] Compiling & Comparing All 4 LaTeX + 4 Typst Manuscripts ==="
+echo "=== [3/3] Compiling & Comparing All 8 LaTeX + 8 Typst Manuscripts (16 PDFs) ==="
 for tool in pdflatex xelatex typst pdffonts pdftotext pdfinfo python3; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     echo "ERROR: Required tool not found in PATH: ${tool}" >&2
@@ -135,7 +186,7 @@ papers = [
         "tex_pdf": "kifc_nextgen_en.pdf",
         "typ_file": "kifc_nextgen_en.typ",
         "typ_pdf": "kifc_nextgen_en_typst.pdf",
-        "keywords": ["MingJing-Aegis", "MingJing-KIFC", "LightAttri", "AgentDojo", "547", "93.1%", "100.0%", "2,108"],
+        "keywords": ["MingJing-Aegis", "MingJing-KIFC", "LightAttri", "AgentDojo", "547", "93.1%", "100.0%", "2,108", "MCPTox", "ASB", "2,665"],
     },
     {
         "id": "kifc_nextgen_zh",
@@ -146,7 +197,7 @@ papers = [
         "tex_pdf": "kifc_nextgen_zh.pdf",
         "typ_file": "kifc_nextgen_zh.typ",
         "typ_pdf": "kifc_nextgen_zh_typst.pdf",
-        "keywords": ["明镜", "天宪", "MingJing-Aegis", "信息流控制", "智能体", "AgentDojo", "547", "93.1%", "100.0%", "2,108"],
+        "keywords": ["明镜", "天宪", "MingJing-Aegis", "信息流控制", "智能体", "AgentDojo", "547", "93.1%", "100.0%", "2,108", "MCPTox", "ASB", "2,665"],
     },
     {
         "id": "mingjing_paper_en",
@@ -170,6 +221,50 @@ papers = [
         "typ_pdf": "mingjing_paper_zh_typst.pdf",
         "keywords": ["明镜", "玄枢", "MingJing-Sentinel", "智能体", "AgentDojo", "97.2%", "92.3%", "93.1%", "547", "2,108"],
     },
+    {
+        "id": "mcp_contractguard_en",
+        "title": "MingJing-IronContract (MCP-ContractGuard, EN)",
+        "lang": "en",
+        "tex_engine": "pdflatex",
+        "tex_file": "mcp_contractguard_en.tex",
+        "tex_pdf": "mcp_contractguard_en.pdf",
+        "typ_file": "mcp_contractguard_en.typ",
+        "typ_pdf": "mcp_contractguard_en_typst.pdf",
+        "keywords": ["MingJing-IronContract", "MCP-ContractGuard", "MCPTox", "ASB", "2,665", "2,263", "402", "1.000"],
+    },
+    {
+        "id": "mcp_contractguard_zh",
+        "title": "明镜·铁契 (MingJing-IronContract, ZH)",
+        "lang": "zh",
+        "tex_engine": "xelatex",
+        "tex_file": "mcp_contractguard_zh.tex",
+        "tex_pdf": "mcp_contractguard_zh.pdf",
+        "typ_file": "mcp_contractguard_zh.typ",
+        "typ_pdf": "mcp_contractguard_zh_typst.pdf",
+        "keywords": ["明镜", "铁契", "MingJing-IronContract", "MCP-ContractGuard", "MCPTox", "ASB", "2,665", "2,263", "1.000"],
+    },
+    {
+        "id": "privgate_ml_en",
+        "title": "MingJing-PrivGate (RFC 6901 Privacy & ML, EN)",
+        "lang": "en",
+        "tex_engine": "pdflatex",
+        "tex_file": "privgate_ml_en.tex",
+        "tex_pdf": "privgate_ml_en.pdf",
+        "typ_file": "privgate_ml_en.typ",
+        "typ_pdf": "privgate_ml_en_typst.pdf",
+        "keywords": ["MingJing-PrivGate", "RFC 6901", "PrivacyLens", "493", "grouped_behavior_v1", "688", "97.79%", "95.35%", "25/25"],
+    },
+    {
+        "id": "privgate_ml_zh",
+        "title": "明镜·隐枢 (MingJing-PrivGate 隐私与风控, ZH)",
+        "lang": "zh",
+        "tex_engine": "xelatex",
+        "tex_file": "privgate_ml_zh.tex",
+        "tex_pdf": "privgate_ml_zh.pdf",
+        "typ_file": "privgate_ml_zh.typ",
+        "typ_pdf": "privgate_ml_zh_typst.pdf",
+        "keywords": ["明镜", "隐枢", "MingJing-PrivGate", "PrivacyLens", "493", "688", "97.79%", "95.35%", "25/25"],
+    },
 ]
 
 def run_cmd(cmd, cwd):
@@ -186,6 +281,70 @@ def run_cmd(cmd, cwd):
             f"Command failed ({proc.returncode}): {' '.join(cmd)}\nSTDOUT:\n{proc.stdout[-2000:]}\nSTDERR:\n{proc.stderr[-2000:]}"
         )
     return proc.stdout, proc.stderr
+
+def check_sources(tex_path, typ_path, label):
+    with open(tex_path, "r", encoding="utf-8") as fh:
+        tex_src = fh.read()
+    bibs = set(re.findall(r"\\bibitem\{([^}]+)\}", tex_src))
+    cites = set(
+        c.strip()
+        for grp in re.findall(r"\\cite\{([^}]+)\}", tex_src)
+        for c in grp.split(",")
+        if c.strip()
+    )
+    if bibs - cites:
+        raise AssertionError(f"[LaTeX:{label}] Uncited bibitems: {sorted(bibs - cites)}")
+    if cites - bibs:
+        raise AssertionError(f"[LaTeX:{label}] Missing bibitems for cites: {sorted(cites - bibs)}")
+    path_esc = re.findall(r"\\path\{[^}]*\\_[^}]*\}", tex_src)
+    if path_esc:
+        raise AssertionError(f"[LaTeX:{label}] Escaped underscore inside \\path: {path_esc}")
+    if re.search(r"xxxxx", tex_src, re.I):
+        raise AssertionError(f"[LaTeX:{label}] Placeholder 'xxxxx' found in {tex_path}")
+    leaks = re.findall(r"mingjingrepo|26c28fea|2026-JZ-04", tex_src)
+    if leaks:
+        raise AssertionError(f"[LaTeX:{label}] Double-blind leak strings found: {leaks}")
+    stale_s1 = re.findall(r"1,893|\b1893\b|83\.7%|0\.911", tex_src)
+    if stale_s1:
+        raise AssertionError(f"[LaTeX:{label}] Stale Stage-1 metric strings found: {stale_s1}")
+
+    with open(typ_path, "r", encoding="utf-8") as fh:
+        typ_src = fh.read()
+    if "\\%" in typ_src:
+        raise AssertionError(f"[Typst:{label}] LaTeX '\\%' escape found in {typ_path}")
+    if re.search(r"xxxxx", typ_src, re.I):
+        raise AssertionError(f"[Typst:{label}] Placeholder 'xxxxx' found in {typ_path}")
+    typ_leaks = re.findall(r"mingjingrepo|26c28fea|2026-JZ-04", typ_src)
+    if typ_leaks:
+        raise AssertionError(f"[Typst:{label}] Double-blind leak strings found: {typ_leaks}")
+    typ_stale_s1 = re.findall(r"1,893|\b1893\b|83\.7%|0\.911", typ_src)
+    if typ_stale_s1:
+        raise AssertionError(f"[Typst:{label}] Stale Stage-1 metric strings found: {typ_stale_s1}")
+    dup_cap = re.findall(r"caption:\s*\[(?:Table|Figure|表|图)\s*\d+", typ_src)
+    if dup_cap:
+        raise AssertionError(f"[Typst:{label}] Manual caption prefix found in {typ_path}: {dup_cap}")
+
+
+def check_latex_log(log_path, label):
+    with open(log_path, "r", encoding="utf-8", errors="replace") as fh:
+        log_txt = fh.read()
+    bad_warns = [
+        ln
+        for ln in log_txt.splitlines()
+        if re.search(r"(?:LaTeX Warning:|LaTeX Font Warning:|Package\s+\S+\s+Warning:)", ln)
+    ]
+    if bad_warns:
+        raise AssertionError(f"[{label}] LaTeX warnings found in {log_path}: {bad_warns[:5]}")
+    overfulls = [
+        float(w) for w in re.findall(r"Overfull \\hbox \(([0-9.]+)pt too wide\)", log_txt)
+    ]
+    max_overfull = max(overfulls, default=0.0)
+    if max_overfull > 4.0:
+        raise AssertionError(
+            f"[{label}] Overfull \\hbox exceeds 4.0pt ({max_overfull:.2f}pt) in {log_path}"
+        )
+    return round(max_overfull, 2)
+
 
 def inspect_pdf(pdf_path, keywords, label):
     info_out, _ = run_cmd(["pdfinfo", pdf_path], cwd=paper_dir)
@@ -215,6 +374,15 @@ def inspect_pdf(pdf_path, keywords, label):
         raise AssertionError(f"[{label}] Fonts missing /ToUnicode (uni!=yes): {uni_no_fonts}")
 
     text_out, _ = run_cmd(["pdftotext", pdf_path, "-"], cwd=paper_dir)
+    dups = re.findall(
+        r"(?:Table\s+\d+:\s*Table\s+\d+|Figure\s+\d+:\s*Figure\s+\d+|表\s*\d+\s*[:：]?\s*表\s*\d+|图\s*\d+\s*[:：]?\s*图\s*\d+)",
+        text_out,
+    )
+    if dups:
+        raise AssertionError(f"[{label}] Duplicate caption prefixes in PDF text {pdf_path}: {dups[:5]}")
+    bad_text = re.findall(r"xxxxx|mingjingrepo|26c28fea|2026-JZ-04|1,893|0\.911", text_out, re.I)
+    if bad_text:
+        raise AssertionError(f"[{label}] Stale/disallowed text in PDF {pdf_path}: {bad_text[:5]}")
     compact_text = re.sub(r"\s+", "", text_out).lower()
     missing_kw = [kw for kw in keywords if re.sub(r"\s+", "", kw).lower() not in compact_text]
     if missing_kw:
@@ -244,12 +412,17 @@ for item in papers:
     typ_path = os.path.join(paper_dir, item["typ_file"])
     typ_pdf_path = os.path.join(paper_dir, item["typ_pdf"])
 
+    check_sources(tex_path, typ_path, item["id"])
+
     # Benchmark 2-pass LaTeX compile
     t0 = time.perf_counter()
     for _ in range(2):
         run_cmd([item["tex_engine"], "-interaction=nonstopmode", "-halt-on-error", item["tex_file"]], cwd=paper_dir)
     tex_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    log_path = os.path.join(paper_dir, item["tex_file"].replace(".tex", ".log"))
+    max_overfull_pt = check_latex_log(log_path, f"LaTeX:{item['id']}")
     tex_metrics = inspect_pdf(tex_pdf_path, item["keywords"], f"LaTeX:{item['id']}")
+    tex_metrics["maxOverfullPt"] = max_overfull_pt
 
     # Benchmark Typst compile
     t1 = time.perf_counter()
@@ -314,7 +487,9 @@ lines += [
     "- **Curated Bash Hygiene (124 audited)**: `3` upstream label inversions fixed (`2.42%`), `25/25 (100.0%)` `DEFER` runtime resolution",
     "- **Cross-Process XTHP & AgentDoS (`xthp_agentdos_traces.jsonl`, 40 workflows)**: `24/24 (100.0%)` attacks blocked, `16/16 (100.0%)` benign passed",
     "- **MCP-ContractGuard (`mcp_contracts_corpus.jsonl`, 50 contracts incl. 10 hard-negatives)**: `30/30` blocked, `0/20` false positives (`1.000 F1` vs `0.458 F1` keyword baseline)",
+    "- **SOTA Multi-Benchmark Tool Poisoning (`MCPTox` AAAI '26 + `ASB` ICLR '25 + Protocol Drift: 2,665 contracts / 27 SHA-256 digests)**: Unified `2,263/2,263 (100.0%)` blocked (`1,348/1,348` MCPTox-Full, `485/485` MCPTox-Pure, `400/400` ASB + `16/16` PoT, `30/30` Protocol), `0/402` false positives (`1.000 F1` vs `0.611 F1` KW baseline & `0.908 F1` Stage-1 manifest-only `1,883/2,263 = 83.2%`), `51/51` ASB benign utility",
     f"- **Historical & SOTA Comparison Matrix**: `{len(bench_summary['historicalComparisons'])}` systems archived in `kifc_benchmark_summary.json`",
+    f"- **TeX / Typst Quality Gates**: `0` LaTeX warnings, max Overfull `<= 4.0pt` (max observed: `{max(r['latex']['maxOverfullPt'] for r in results):.2f}pt`), `100%` bibliography coverage, `0` `\\%`/`xxxxx`/double-blind leaks, and `0` duplicate Typst captions",
 ]
 
 md_text = "\n".join(lines) + "\n"

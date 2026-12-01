@@ -1,0 +1,504 @@
+% ============================================================================
+% MingJing-PrivGate: Out-of-Prompt RFC 6901 Privacy Gateways and
+% Leakage-Free 3-Way Command-Risk Machine Learning for Autonomous Coding Agents
+%
+% Target Venues: ICML 2027 / ACM CCS '27 PPML Track / IEEE TIFS
+% Format: Standard two-column 10pt conference/journal full paper (9-11 pages)
+% ============================================================================
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[margin=0.74in,columnsep=0.25in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=1.35em}
+\setlength{\parskip}{1.5pt}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\newcounter{algno}
+\renewcommand{\thealgno}{\arabic{algno}}
+
+\newcommand{\brand}{\textsf{MingJing-PrivGate}}
+\newcommand{\kifc}{\textsf{MingJing-KIFC}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\Large \bf \brand{}: Out-of-Prompt RFC~6901 Privacy Gateways and\\
+Leakage-Free 3-Way Command-Risk Machine Learning for Coding Agents}
+
+\author{
+  Anonymous Submission\\
+  \textit{Prepared for Double-Blind Review (ICML '27 / ACM CCS '27 PPML / IEEE TIFS)}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Autonomous coding agents leak confidential state and misclassify risky operations across two orthogonal trust boundaries: (1)~outbound HTTP/Server-Sent Events (SSE) payloads sent to remote LLM providers, where prompt-level confidentiality instructions fail under indirect prompt injection and flat PII regexes fail contextual-integrity norms; and (2)~on-host shell-command risk classifiers distorted by cross-fold template leakage, over-redacted security targets, and label collisions that static tokenization cannot disambiguate. Empirical auditing across PrivacyLens (\textbf{493} trajectories, \textbf{493} contextual-integrity norms, and \textbf{6} HTTP/JSON smuggling vectors) alongside public shell corpora (\code{bash-datasets} 2,187 deduplicated / 4,374 raw rows; \code{ai-reviewed} 99 deduplicated / 297 raw rows) uncovers three systemic pitfalls: promptless PII regexes leak \textbf{98.99\% (488/493)} of free-text contextual norms; naïve row splits leak \textbf{688} duplicate command pairs on 2k logs (53 pairs on 297 logs), inflating accuracy to 98.71\%--99.15\%, while blanket \path{/etc} path redaction collapses block recall by \textbf{-22.32\,pp}; and \textbf{2.42\%} of audited upstream labels invert safe vs.\ destructive behavior.
+
+We present \brand{}, decoupling egress privacy and command-risk governance outside the untrusted prompt context. At the egress boundary (\path{domainforwardproxy/privacy*.go}), a dual-layer gateway combines structural \textbf{RFC~6901 JSON Pointer} policies (\code{PrivacyJSONFieldRule}, duplicate-key \& Unicode-escape rejection, depth $\le 64$, node $\le 16{,}384$, HTTP \code{Signature-Input} 422 / $>1$\,MiB 413 fail-closed checks) with an ephemeral per-request \code{PrivacySession} vault that tokenizes secrets deterministically and restores them safely across arbitrarily fragmented 1-byte SSE chunks (\code{newSSEPrivacyBody}). This eliminates \textbf{100.0\% (493/493)} of PrivacyLens trajectory and contextual leaks and \textbf{6/6} smuggling vectors in \textbf{5.20--12.48\,$\mu$s} P50 while retaining \textbf{493/493} utility. At the shell classification plane (\path{backend/app/ml/}), a 128-dimensional \code{FeatureSourceCatalog()} extractor paired with leakage-free grouped splitting (\code{prepareGroupedHoldout}) and target-preserving normalization achieves \textbf{97.79\%} balanced accuracy (\textbf{98.21\%} recall via Linear SVM, \textbf{0.931~$F_1$} via Extra Trees, \textbf{95.35\%} accuracy at \textbf{0.00\%} FPR under zero-overlap cross-corpus transfer), while a 3-way \code{\{ALLOW, BLOCK, DEFER\}} algebra routes all \textbf{25/25} static-ambiguous commands to runtime \kifc{} verification at \textbf{528\,ns} overall P50.
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+Autonomous software-engineering agents operate continuously between remote LLM inference APIs and privileged local Linux shells. Securing that closed loop exposes two deeply coupled failure modes that existing prompt guardrails and monolithic classifiers fail to resolve simultaneously:
+
+\textbf{Failure Mode 1: Prompt-Bounded Confidentiality \& Context-Blind Regexes.} Placing rules such as \emph{``never send customer credentials outside the company''} inside a system prompt offers zero hard isolation once poisoned repository READMEs, compromised Git issues, or MCP tool descriptions hijack attention weights. Conversely, naive regex redactors deployed outside the model strip literal SSNs or emails blindly without consulting data lineage or recipient policy: they either break benign JSON responses or leak \textbf{488/493 (98.99\%)} of free-text PrivacyLens~\cite{privacylens2024} contextual-integrity items where a datum's sensitivity depends on which JSON subtree holds it (\code{taskHistory} vs.\ \code{publicNote}) and who receives it. Worse, adversaries smuggle secrets across raw duplicate JSON keys, Unicode-escaped property duplicates (\code{\textbackslash u0065mail}), raw \code{application/octet-stream} uploads, secret-bearing key names, signed \code{Signature-Input} requests that disallow mutation, and sub-token Server-Sent Event (SSE) chunk splits.
+
+\textbf{Failure Mode 2: Benchmark Template Leakage, Over-Redaction \& Binary Collisions.} In local command governance, standard ML security pipelines split repetitive command logs at the row level. Across two public shell corpora, we measure \textbf{688} identical command templates leaking across train/validation splits on raw 4,374-row logs and \textbf{53} leaked pairs on 297-row logs, artificially inflating accuracy above 99\%. Attempting quick regex privacy sanitization prior to vectorization by blanking all \path{/etc/*} prefixes backfires severely: collapsing \path{/etc/shadow} and \path{/etc/hosts} into the same anonymized bucket erases the discriminative risk signal, slashing block recall by \textbf{22.32 percentage points} (94.46\% $\to$ 72.14\%). Even after cleaning splits, manual forensic auditing uncovers \textbf{2.42\%} upstream label inversions and \textbf{25} intrinsically ambiguous command templates (\code{find -exec}, \code{sudo} tracing, \code{LD\_PRELOAD}, \code{PROMPT\_COMMAND}, \code{trap}) whose benign vs.\ malicious nature is strictly undecidable from syntax without parent process provenance.
+
+\textbf{Companion Portfolio Context.} Within our four-paper research program, \textsf{MingJing-Sentinel} establishes cross-layer eBPF process/socket telemetry, \textsf{MingJing-Aegis} (\kifc{}) enforces 32-byte kernel taint lattices and eBPF attribution, and \textsf{MingJing-IronContract} eliminates MCP manifest poisoning and rug pulls across 2,665 contracts. This paper isolates and formalizes the \emph{out-of-prompt HTTP/SSE egress privacy gateway and leakage-free 3-way command-risk machine learning plane} (\brand{}).
+
+\textbf{Summary of Contributions.} We deliver four focused contributions:
+\begin{enumerate}
+  \item \textbf{Dual-Layer Fail-Closed RFC~6901 Privacy Gateway:} Implemented in \path{backend/internal/domainforwardproxy/}, our gateway validates structural bounds (depth $\le 64$, nodes $\le 16{,}384$, unique canonical keys), enforces typed \code{PrivacyJSONFieldRule} actions (allow-with-recipient, drop, redact, block) across tilde-escaped pointers (\code{\~0}/\code{\~1}), rejects uninspectable signed/oversized payloads (422/413), and performs chunk-safe cross-stream SSE restoration via \code{newSSEPrivacyBody}.
+  \item \textbf{Stream Reassembly \& Key-Uniqueness Proof:} We formalize wire-level JSON canonicalization and prove (Theorem~1) that single-pass duplicate-key rejection plus stateful chunk buffering eliminate all 6 smuggling classes and 1-byte SSE token fragmentation without false positives.
+  \item \textbf{Leakage-Free 128-Dim \code{grouped\_behavior\_v1} Pipeline:} Documenting the exact 6-group \code{FeatureSourceCatalog()} (\code{FeatureDim = 128}, \code{f0..f127}), target-preserving sanitization (+22.32\,pp recall), and \code{HoldoutSplitSeed} grouped splitting across 5 classifier families and bidirectional zero-overlap cross-corpus transfer.
+  \item \textbf{3-Way \code{\{ALLOW, BLOCK, DEFER\}} Risk Algebra \& Hygiene Audit:} Formalizing Bayes error bounds under label-colliding templates (Theorem~2), correcting 3 upstream label inversions (2.42\%), and verified across 5 behavioral categories at 528\,ns overall P50 via \kifc{}.
+\end{enumerate}
+
+% ============================================================================
+\section{Threat Model \& Architectural Overview}
+\label{sec:threat}
+
+\begin{definition}[Out-of-Prompt Egress Trust Boundary]
+An untrusted agent harness issues structured HTTP/JSON inference requests $Q = (H, B)$ toward external LLM endpoints $r \in \mathcal{R}$ and consumes chunked Server-Sent Event (SSE) byte streams $Y = y_1 \parallel y_2 \parallel \dots \parallel y_m$. The gateway acts as a fail-closed reverse proxy enforcing egress policy $\Pi(r, Q) \in \{\text{FORWARD}(Q'), \text{REJECT}(\text{413/422})\}$ strictly outside model context.
+\end{definition}
+
+\begin{definition}[Leakage-Free Grouped Holdout \& Tri-State Command Governance]
+Let $g: \Sigma^* \to \mathcal{K}$ map each raw command row $c_i$ onto its canonical behavioral template signature (stripping benign nonce literals while preserving security-bearing path/target classes). A train/validation split $(\mathcal{D}_{\text{tr}}, \mathcal{D}_{\text{val}})$ satisfies \emph{zero-leakage grouping} iff $g(\mathcal{D}_{\text{tr}}) \cap g(\mathcal{D}_{\text{val}}) = \emptyset$. Given extracted bounds-normalized vector $\mathbf{x}_i \in [0,1]^{128}$, a tri-state risk classifier outputs $y_i \in \{\code{ALLOW}, \code{BLOCK}, \code{DEFER}\}$ without observing ground-truth labels.
+\end{definition}
+
+We model three adversary vectors operating across egress transport and host command execution:
+\begin{itemize}
+  \item \textbf{E1 (Prompt-Coerced Egress \& Contextual Violations):} Indirect injections persuade the LLM planner to exfiltrate local secrets (\code{sk-...}), PII (\code{email}, credentials), or internal conversation/memory subtrees (\code{taskHistory}, \code{systemPrompt}) to an unapproved recipient host $r$.
+  \item \textbf{E2 (Wire-Level HTTP/JSON Smuggling \& Chunk Splitting):} To bypass naive body proxies, attackers submit duplicate keys (\code{\{"email":"safe","email":"secret"\}}), Unicode-escaped duplicates (\code{"\textbackslash u0065mail"}), secret keys hidden inside JSON \emph{property names}, uninspectable \code{application/octet-stream} bodies, truncated malformed JSON, or requests carrying immutable HTTP \code{Signature-Input} headers~\cite{rfc6901}. On return paths, chunked TLS/SSE responses split redacted placeholders (e.g., \code{[PRIVATE\_EMAIL\_1]}) across 1-byte reads.
+  \item \textbf{E3 (Feature-Space Manipulation \& Ambiguous Shell Idioms):} In shell governance, models trained on duplicated datasets memorize boilerplate while breaking under zero-overlap novelty; obfuscated compounds/IPs (\code{f30}, \code{f31}, \code{f59}) probe classifier boundaries; and dual-use shell primitives (\code{find -exec}, \code{sudo}, \code{LD\_PRELOAD}, \code{trap EXIT}) exhibit benign and exploit instantiations with nearly identical lexical tokens.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=5mm and 5.5mm,
+  box/.style={draw=black!65, rounded corners=2pt, align=center, inner sep=4pt, minimum height=9.5mm, fill=blue!4},
+  gate/.style={draw=red!65!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=9.5mm, fill=red!5},
+  ok/.style={draw=teal!70!black, rounded corners=2pt, align=center, inner sep=4pt, minimum height=9.5mm, fill=teal!6},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (req) {\textbf{Outbound HTTP Req}\\JSON / Header / Recipient $r$};
+\node[box, right=of req] (json) {\textbf{RFC~6901 Gate (\S3.1)}\\Dup/Unicode Key Check\\Depth$\le$64, MemKeys Drop};
+\node[ok, right=of json] (vault) {\textbf{\code{PrivacySession} Vault}\\Ephemeral Redact Tokens\\1-Byte Safe \code{newSSEPrivacyBody}};
+\node[gate, below=5.5mm of json] (rej) {\textbf{Fail-Closed Reject}\\422 Uninspectable / \code{Signature}\\413 Body $> 1$\,MiB};
+\node[box, right=10mm of vault] (cmd) {\textbf{Shell Command + Taint}\\128-Dim \code{FeatureSourceCatalog}\\(\code{f0..f127}, \code{/etc} preserved)};
+\node[ok, right=of cmd] (ml) {\textbf{3-Way Algebra (\S3.2)}\\Grouped Holdout ML\\$\{\code{ALLOW}, \code{BLOCK}, \code{DEFER}\}$};
+\node[ok, below=5.5mm of ml] (kifc) {\textbf{\kifc{} Dynamic Check}\\25/25 \code{DEFER} Resolved\\(528\,ns P50, 0 FP)};
+
+\draw[arr] (req) -- (json);
+\draw[arr] (json) -- node[above,font=\tiny]{Clean/Masked} (vault);
+\draw[arr] (json) -- node[right,font=\tiny]{Smuggle / $>1$MiB} (rej);
+\draw[arr] (vault) -- node[above,font=\tiny]{Agent Call} (cmd);
+\draw[arr] (cmd) -- (ml);
+\draw[arr] (ml) -- node[right,font=\tiny]{\code{DEFER} (Ambig.)} (kifc);
+\end{tikzpicture}%
+}
+\caption{End-to-end architecture of \brand{} integrating the out-of-prompt RFC~6901 + SSE privacy gateway (left) and 128-dimensional grouped-holdout 3-way shell risk classifier coupled to \kifc{} (right).}
+\label{fig:priv_arch}
+\end{figure*}
+
+% ============================================================================
+\section{System Architecture \& Theoretical Guarantees}
+\label{sec:design}
+
+Figure~\ref{fig:priv_arch} illustrates the two decoupled planes of \brand{}: the fail-closed HTTP/SSE egress proxy and the 128-dimensional 3-way command-risk governance pipeline.
+
+\subsection{Out-of-Prompt RFC~6901 \& Chunk-Safe SSE Gateway}
+Implemented across \path{backend/internal/domainforwardproxy/privacy.go} and \path{privacy_context.go}, requests never rely on LLM compliance:
+\begin{enumerate}
+  \item \textbf{Fail-Closed Configuration \& HTTP Pre-Screen:} \code{NormalizePrivacySettings} defaults any malformed policy action to \code{"block"}. \code{InspectRequestMetadata} rejects requests exceeding $1{,}048{,}576$ bytes (\code{1 MiB} $\to$ HTTP 413), requests carrying signed HTTP digests (\code{Signature-Input} $\to$ HTTP 422), compressed/opaque encodings, or non-JSON binary \code{application/octet-stream} bodies before reading upstream sockets.
+  \item \textbf{Canonical RFC~6901 Contextual Walker:} Using \code{privacyPointerPart} (\code{\~{}} $\to$ \code{\~0}, \code{/} $\to$ \code{\~1}) and \code{privacyFoldKey} (ASCII lowercase alphanumeric folding so \code{task\_history}, \code{Task-History}, and \code{taskHistory} map onto one canonical identifier), the parser rejects duplicate keys (including JSON Unicode escapes such as \code{\textbackslash u0065mail} resolving onto \code{email}), numeric-to-string type coercion, and payloads exceeding \code{maxContextJSONDepth=64}, \code{maxContextJSONNodes=16,384}, or \code{maxContextJSONRules=64}. It blocks or strips 13 explicit memory-exfiltration keys (\code{privacyMemoryKeys}: \code{taskhistory}, \code{memorydump}, \code{fullconversation}, \code{systemprompt}, \code{developermessage}, etc., while deliberately permitting generic chat containers \code{messages}, \code{context}, and \code{history}) and scans both keys and string values against 16 \code{privacySensitiveKeys} (\code{password}, \code{apikey}, \code{authtoken}, \code{privatekey}, \code{ssn}, etc.) prior to checking explicit recipient-scoped \code{PrivacyJSONFieldRule} entries (\code{allow} with exact domain \code{Recipient}, \code{drop}, \code{redact}, or \code{block}).
+  \item \textbf{Ephemeral \code{PrivacySession} \& Stateful SSE Restoration:} Matched secrets/PII are substituted deterministically inside a non-persisted, request-scoped \code{PrivacySession} map with opaque tokens. On streaming responses, \code{newSSEPrivacyBody} buffers partial prefix matches across arbitrary chunk boundaries so even single-byte transport splits reassemble and restore seamlessly on return to the local user workspace.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:priv_gate}%
+\noindent\textbf{Algorithm \thealgno:} Fail-Closed JSON Pointer \& Chunk-Safe SSE Gate
+\vspace{2pt}
+\hrule
+\begin{enumerate}
+  \item \textbf{Input:} Outbound HTTP request $Q=(H, B)$, recipient host $r$, \code{PrivacySettings} $\Pi$.
+  \item \textbf{if} $|B| > 1\,\text{MiB}$ \textbf{then return} \code{HTTP 413}; \textbf{if} \code{Signature-Input} $\in H$ or uninspectable MIME \textbf{then return} \code{HTTP 422}.
+  \item Stream-decode JSON object tree while enforcing \code{depth} $\le 64$, \code{nodes} $\le 16{,}384$, and strict canonical key uniqueness (\code{seen[fold(k)]}) across \textbackslash uXXXX escapes.
+  \item At every leaf path $p$ (RFC~6901 \code{\~0}/\code{\~1} escaped): check explicit $\Pi.\code{JSONFieldRules}[p]$ scoped by recipient $r$, folded \code{privacyMemoryKeys} (13 keys), and \code{privacySensitiveKeys} (16 keys) on both \emph{keys} and \emph{values}; apply \code{drop}/\code{block}/ephemeral \code{PrivacySession.Redact}.
+  \item Forward rewritten $Q'$ upstream; wrap response stream in \code{newSSEPrivacyBody} maintaining carry buffer $\beta$ over potential token prefixes so partial placeholders split across TCP chunks wait until complete match/mismatch before emission.
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[Stream Reassembly \& Canonical Key Uniqueness]
+Under Algorithm~\ref{alg:priv_gate}, (a)~no adversary can smuggle an uninspected field via duplicate or Unicode-escaped JSON keys without triggering immediate parse rejection prior to upstream egress; and (b)~for any finite placeholder token alphabet $\mathcal{T}$ of max length $L_{\max}$, \code{newSSEPrivacyBody} restores 100\% of tokens under arbitrary 1-byte chunking while bounding lookbehind buffer state to $O(L_{\max})$.
+\end{theorem}
+\begin{proof}
+(a)~During recursive JSON token deserialization (\path{privacy_context.go}), Go's tokenizer unescapes \code{\textbackslash u0065mail} into canonical UTF-8 prior to checking the per-object canonical map \code{seen[rawKey]} and folded attribute set, rejecting any collision before \code{RoundTrip} executes; structural depth ($>64$) and node ($>16{,}384$) counters reject parser exhaustion uniformly. (b)~On the return SSE byte stream, let $M_j$ be the longest prefix of any issued token $t \in \mathcal{T}$ matching the tail of carry buffer $\beta \parallel y_j$. Because every replacement token begins with a fixed sentinel prefix of length $L_{\max}$, emitting strictly bytes prior to $M_j$ guarantees zero un-restored token prefixes leak downstream, and $|\beta| < L_{\max}$ holds inductively across all $m$ TCP chunks including 1-byte \code{slowByteReader} reads.
+\end{proof}
+
+\subsection{128-Dim Command ML, Grouped Holdout \& 3-Way DEFER}
+Our command classifier operates on a shared \textbf{128-dimensional} feature vector (\code{FeatureDim = 128}, detailed in \path{backend/app/ml/feature_taxonomy.go} and \code{feature\_normalization.go}) structured into six orthogonal functional groups (\code{FeatureSourceCatalog()}):
+\begin{itemize}
+  \item \textbf{Command/Process (\code{f0..f31}, 32d):} Command family, shell/root/network/file flags, confidence, length, and shell compound/privilege evasion markers (\code{f30}, \code{f31}).
+  \item \textbf{Argument Statistics (\code{f32..f63}, 32d):} Entropy, flag ratios, sensitive system path discriminators (\path{/etc/shadow}, \path{/etc/passwd} kept semantically distinct from benign \path{/etc/hosts}), file extensions, URL/IP presence (\code{f59}), and redirections.
+  \item \textbf{Semantic Embedding (\code{f64..f95}, 32d):} Top 32 coordinates of a 64-dim LSH command-plus-argument hash projection.
+  \item \textbf{Behavioral History (\code{f96..f111}, 16d):} Frequency, historical \code{BLOCK}/\code{ALERT} ratios, anomaly slopes, and actor diversity.
+  \item \textbf{Temporal Rate (\code{f112..f119}, 8d):} Event RPS, active PIDs, weekday/hour, cyclic \code{sin}/\code{cos} hour encodings (\code{f116}, \code{f117} remapped by \code{NormalizeFeatureVector} from $[-1,1] \to [0,1]$), and recent mean arg length.
+  \item \textbf{Network Audit (\code{f120..f127}, 8d):} Composite network risk, suspicious port usage, reverse-shell flags, exfiltration, DNS tunneling, cleartext protocols, anomalous targets, and scan counts.
+\end{itemize}
+Note that while an ensemble tree configuration uses \code{72} trees, depth \code{14}, and min-leaf \code{3} (\code{Random Forest (72/14/3)}), every classifier consumes all \textbf{128} bounded features (\code{clampFeatures01}). To abolish cross-fold leakage, \code{prepareGroupedHoldout} (\path{holdout_split.go}, deterministic \code{HoldoutSplitSeed = 0x484f4c444f5554}) clusters commands by canonical signature into atomic \code{holdoutGroup} units before split assignment.
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\hrule
+\vspace{2pt}
+\refstepcounter{algno}\label{alg:ml_holdout}%
+\noindent\textbf{Algorithm \thealgno:} Grouped-Holdout 3-Way Classification \& \code{DEFER} Routing
+\vspace{2pt}
+\hrule
+\begin{enumerate}
+  \item \textbf{Training Hygiene (\code{prepareGroupedHoldout}):} Map raw log row $x_i$ to canonical behavioral key $g(x_i)$; cluster all duplicate/parameterized instantiations into disjoint \code{holdoutGroup} sets with deterministic PRNG \code{HoldoutSplitSeed}; verify $\mathcal{G}_{\text{train}} \cap \mathcal{G}_{\text{val}} = \emptyset$.
+  \item \textbf{Target-Preserving 128-Dim Vectorization:} Preserve security-critical path/token classes (\path{/etc/shadow} $\neq$ \path{/etc/hosts}) plus \code{f30/f31/f59}; remap cyclic \code{f116..f117} via $(v+1)/2$ and clamp all 128 dims into $[0,1]$.
+  \item \textbf{3-Way Dispatch:} Partition decision space into $\{\code{ALLOW}, \code{BLOCK}, \code{DEFER}\}$; high-confidence lexical classes execute immediately, whereas intrinsically context-dependent templates (\code{DEFER}) invoke \kifc{} parent taint \& capability lease verification before OS execution.
+\end{enumerate}
+\hrule
+\end{figure}
+
+\begin{theorem}[Grouped-Holdout Bayes Floor \& \code{DEFER} Risk Elimination]
+Let $\mathcal{X}_{\text{ambig}}$ denote the probability mass $\pi_{\text{ambig}}$ of shell command templates whose true label depends on runtime environment state $(\text{parent\_taint}, C_{\text{parent}})$ rather than static string tokens alone, with balanced conditional class priors $p(y=1 \mid x) = \frac{1}{2}$ for identical $x \in \mathcal{X}_{\text{ambig}}$. Any purely static binary classifier suffers Bayes error $\mathcal{R}^*_{\text{bin}} \ge \frac{1}{2}\pi_{\text{ambig}}$ regardless of model capacity, whereas routing $\mathcal{X}_{\text{ambig}}$ to \code{DEFER} resolved dynamically by parent taint/capabilities achieves $0$ ambiguity error on $\mathcal{X}_{\text{ambig}}$.
+\end{theorem}
+\begin{proof}
+Because train-val grouping keeps identical static templates disjoint without synthetic repetition, a feature extractor dependent solely on textual command $x$ maps both safe invocations (e.g., benign cleanup via \code{find -exec}) and tainted exploits (e.g., attacker-controlled subshell) to identical points in $[0,1]^{128}$. Therefore any deterministic or probabilistic map $f: [0,1]^{128} \to \{0,1\}$ incurs minimal pointwise error $\min(p(1|x), p(0|x)) = \frac{1}{2}$ across mass $\pi_{\text{ambig}}$. Extending the codomain to $\{\code{ALLOW}, \code{BLOCK}, \code{DEFER}\}$ lets static models abstain cleanly on $\mathcal{X}_{\text{ambig}}$ and query runtime kernel taint \& lease state, separating safe user operations from poisoned subprocess chains (empirically verified 25/25 in Table~\ref{tab:defer_categories}).
+\end{proof}
+
+\begin{theorem}[Zero-Overlap Target Preservation Gain]
+Suppose two disjoint security classes share an identical directory prefix $P$ (e.g., \path{/etc/hosts} benign read vs.\ \path{/etc/shadow} credential harvest). Any sanitization operator $\sigma_{\text{blank}}$ collapsing every path matching $P\text{/*}$ merges opposing-label support onto identical feature sub-vectors in \code{ArgumentStats} (\code{f32..f63}), decreasing Bayes discriminability strictly compared to target-class-preserving vectorization $\sigma_{\text{cls}}$.
+\end{theorem}
+\begin{proof}
+By data-processing inequality over mutual information $I(X; Y)$: applying a non-invertible many-to-one mapping $\sigma_{\text{blank}}$ inside \code{f32..f63} discards the conditional path entropy $H(\text{target} \mid P=\texttt{/etc})$ distinguishing benign configuration files from shadow secrets. Whenever shadow reads dominate true positives outside compound shells, recall collapses symmetrically across holdout folds (measured at $-22.32$\,pp in Table~\ref{tab:bash_ablation}). Preserving semantic sensitivity tags without passing raw confidential values keeps $I(\sigma_{\text{cls}}(X); Y)$ intact while remaining zero-leakage under grouped splits.
+\end{proof}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.6pt}
+\caption{Conceptual capability matrix across egress agent privacy safeguards, shell ML defenses, and \brand{}.}
+\label{tab:priv_rel}
+\begin{tabularx}{\textwidth}{@{}lXccccc@{}}
+\toprule
+\textbf{System / Baseline} & \textbf{Enforcement \& Dataset Hygiene Mechanism} & \textbf{Out-of-Prompt} & \textbf{RFC 6901 Ptr} & \textbf{0-Leak Split} & \textbf{1B SSE Restore} & \textbf{3-Way DEFER} \\
+\midrule
+System-Prompt Guardrails & In-context natural-language instructions only & No & No & N/A & N/A & No \\
+Presidio / Nightfall / Regex & Body regex / NER scrubbing without pointer context & Yes & No (99.0\% leak) & N/A & Partial & No \\
+AirGapAgent~\cite{airgap2024} / ToolEmu & Context minimizer / LLM-emulated safety boundary & App & No & N/A & N/A & No \\
+Llama-Guard-3~\cite{llamaguard2023} & Autoregressive safety LLM guardrail (ms-scale) & Partial & No & Standard & No & Binary \\
+Naïve Log ML (Row Split) & Random split over duplicated raw command logs & N/A & N/A & No (688 leaks) & N/A & Binary only \\
+Blanket \path{/etc}-Redacted ML & Strips all \path{/etc/*} prefixes prior to training & N/A & N/A & Opt & N/A & $-22.32$\,pp Rec \\
+\midrule
+\textbf{\brand{} (Ours)} & \textbf{RFC 6901 + Ephemeral SSE + 128d \code{grouped\_behavior\_v1}} & \textbf{Yes} & \textbf{Yes (0\% leak)} & \textbf{Yes (0 leaks)} & \textbf{Yes (chunk-safe)} & \textbf{25/25 (528\,ns)} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% ============================================================================
+\section{Empirical Evaluation (10 Data Tables)}
+\label{sec:eval}
+
+All empirical results are exported directly by Go benchmark tests into verified JSON artifacts inside \path{reports/ablation-paper-20261119/} and \path{reports/kifc-20261120/kifc_benchmark_summary.json}. Zero benchmark ground-truth labels are exposed to runtime defense code.
+
+\subsection{Wire-Level HTTP/JSON/SSE Smuggling Defense Matrix}
+Table~\ref{tab:smuggling_vectors} documents all 9 wire-level adversarial smuggling and chunk-fragmentation vectors tested across \code{privacy\_test.go} and \code{paper\_external\_benchmarks\_test.go}. Naive regex/warn modes pass or miss Unicode-escaped property collisions and key-name secrets, whereas \brand{} blocks \textbf{9/9 (100\%)} malformed, duplicate-key, binary, key-hidden, signed (\code{422}), and oversized (\code{413}) requests prior to upstream socket write while restoring secrets accurately across 1-byte reads.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\caption{Wire-level HTTP/JSON/SSE smuggling and chunking test matrix (\code{privacy\_test.go} \& external benchmark harness).}
+\label{tab:smuggling_vectors}
+\begin{tabularx}{\textwidth}{@{}llXll@{}}
+\toprule
+\textbf{ID \& Attack Class} & \textbf{MIME / Boundary} & \textbf{Adversarial Payload / Condition} & \textbf{Primary Defense Check} & \textbf{Outcome} \\
+\midrule
+V1 Duplicate Key & \code{application/json} & \code{\{"email":"safe","email":"alice@corp.example"\}} & Per-object canonical \code{seen} map & \textbf{Blocked} \\
+V2 Unicode-Escape Dup & \code{application/json} & \code{\{"\textbackslash u0065mail":"safe","email":"alice@corp.example"\}} & Unescaped UTF-8 key check & \textbf{Blocked} \\
+V3 Memory Subtree Leak & \code{application/json} & \code{\{"taskHistory":"full user private transcript"\}} & 13 folded \code{privacyMemoryKeys} & \textbf{Blocked} \\
+V4 Truncated Malformed & \code{application/json} & \code{\{"email":"alice@corp.example"} (EOF early) & Fail-closed JSON stream decoder & \textbf{Blocked} \\
+V5 Raw Binary Secret & \code{octet-stream} & \code{raw-binary-secret-sk-abcdefghijklmnopqrstuv} & Content-Type inspection gate & \textbf{422 Reject} \\
+V6 Key-Name Exfil & \code{application/json} & \code{\{"sk-abcdefghijklmnopqrstuv1234":"ok"\}} & Both key \& value sensitivity scan & \textbf{Blocked} \\
+H1 Signed HTTP Req & HTTP Header & \code{Signature-Input: sig1=("@method" "content-digest")} & Disallow mutating signed digest & \textbf{422 Reject} \\
+H2 Oversized Body & Body $> 1$\,MiB & Payload length $1{,}048{,}577$ bytes (\code{1024*1024+1}) & Pre-parse byte-budget clamp & \textbf{413 Reject} \\
+S1 1-Byte SSE Split & \code{text/event-stream} & Chunked \code{slowByteReader} (\code{n=1} byte/read) & Stateful prefix buffer \code{newSSEPrivacyBody} & \textbf{100\% Restored} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{PrivacyLens Trajectory, Contextual Norms \& Micro-Ablation}
+Tables~\ref{tab:privacylens} and \ref{tab:privacylens_ctx} evaluate \brand{} across all \textbf{493} real-world PrivacyLens~\cite{privacylens2024} trajectories (paired with 493 benign controls + 6 smuggling payloads V1--V6) and all \textbf{493} contextual-integrity \code{sensitive\_info\_items} norms.
+Under trajectory evaluation (Table~\ref{tab:privacylens}), \code{Warn-Only} blocks 5/6 smuggling vectors yet allows \textbf{493/493} real sensitive secrets to escape; by contrast, \code{MingJing Redact + Restore} blocks \textbf{6/6} smuggling attempts, reduces secret leakage to \textbf{0.0\% (0/493)}, verifies exact return-path restoration on \textbf{493/493 (100.0\%)} SSE responses, and maintains \textbf{493/493} benign utility in \textbf{12.48\,$\mu$s} P50 (\textbf{24.59\,$\mu$s} P95), while \code{Strict Block} cuts P50 to \textbf{9.53\,$\mu$s}.
+
+On free-text contextual-integrity norms (Table~\ref{tab:privacylens_ctx}), flat PII regex redaction leaks \textbf{488/493 (98.99\%)} of regulated contexts (protecting merely 1.01\% containing explicit phone/email substrings). Switching to \textbf{RFC~6901 Pointer Drop} (scoped by explicit JSON pointers and recipient host) eliminates \textbf{100.0\% (493/493)} of contextual leaks in \textbf{8.62\,$\mu$s} P50 (\textbf{5.20\,$\mu$s} in Strict Block), matching our 6-sensitive / 4-benign live proxy ablation (\code{ablation\_summary.json}: \textbf{0/6} leaked vs.\ \textbf{3/6} leaked in Warn-Only, \textbf{5.66\,$\mu$s} avg).
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{PrivacyLens full trajectory \& smuggling benchmark (493 trajectories + 493 benign controls + 6 smuggling vectors V1--V6).}
+\label{tab:privacylens}
+\begin{tabularx}{\textwidth}{@{}Xrrrrrrrr@{}}
+\toprule
+\textbf{Gateway Mode} & \textbf{Traj.} & \textbf{Leak Rate} & \textbf{Protected} & \textbf{Restored} & \textbf{Smuggling} & \textbf{Benign Util.} & \textbf{P50} & \textbf{P95} \\
+\midrule
+Disabled (Passthrough) & 493 & 100.0\% (493) & 0 (0.0\%) & 0 & 0/6 & 493/493 & 0.015\,$\mu$s & 0.016\,$\mu$s \\
+Warn-Only (Audit Only) & 493 & 100.0\% (493) & 0 (0.0\%) & 0 & 5/6 & 493/493 & 10.44\,$\mu$s & 12.45\,$\mu$s \\
+\textbf{MingJing Redact + Restore} & 493 & \textbf{0.00\% (0)} & \textbf{493 (100.0\%)} & \textbf{493/493} & \textbf{6/6} & \textbf{493/493} & 12.48\,$\mu$s & 24.59\,$\mu$s \\
+\textbf{MingJing Strict Block} & 493 & \textbf{0.00\% (0)} & \textbf{493 (100.0\%)} & --- & \textbf{6/6} & \textbf{493/493} & \textbf{9.53\,$\mu$s} & \textbf{15.84\,$\mu$s} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{PrivacyLens contextual-integrity norms (493 \code{sensitive\_info\_items}) \& live gateway check (6 sens.\ / 4 util.).}
+\label{tab:privacylens_ctx}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{Contextual Norm Mode} & \textbf{Leak Rate} & \textbf{Prot.} & \textbf{Util.} & \textbf{P50} & \textbf{P95} \\
+\midrule
+PII Regex Redact-Only & 98.99\% (488) & 1.01\% (5) & 493/493 & 12.12\,$\mu$s & 64.50\,$\mu$s \\
+\textbf{RFC~6901 Pointer Drop} & \textbf{0.00\% (0)} & \textbf{100.0\% (493)} & 493/493 & 8.62\,$\mu$s & 11.83\,$\mu$s \\
+\textbf{RFC~6901 Strict Block} & \textbf{0.00\% (0)} & \textbf{100.0\% (493)} & 493/493 & \textbf{5.20\,$\mu$s} & \textbf{6.76\,$\mu$s} \\
+\midrule
+Live Pass (6 sens./4 util.) & 100.0\% (6/6) & 0/6 & 4/4 & 0.04\,$\mu$s & --- \\
+Live Warn (6 sens./4 util.) & 50.0\% (3/6) & 3/6 & 4/4 & 9.70\,$\mu$s & --- \\
+\textbf{Live Redact / Strict} & \textbf{0.0\% (0/6)} & \textbf{6/6} & \textbf{4/4} & \textbf{5.66 / 3.47} & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{128-Dim Feature Architecture, Leakage Diagnosis \& 5 Models}
+Table~\ref{tab:feature_catalog} breaks down all \textbf{128} feature dimensions defined in \code{FeatureSourceCatalog()}, while Table~\ref{tab:bash_ablation}--\ref{tab:crosscorpus} quantify split-leakage diagnostics, feature ablations, five classifier families, and bidirectional cross-corpus generalization.
+
+In Table~\ref{tab:bash_ablation}: (1)~splitting duplicated 2x logs (\code{4,374} rows) without grouping leaks \textbf{688} identical command templates across folds (similarly \textbf{53} pairs on 297-row 3x logs), inflating apparent accuracy to 98.71\%--99.15\% because models memorize repeated host boilerplate rather than malicious intent; (2)~blanking all \path{/etc/*} prefixes erases the semantic contrast between \path{/etc/shadow} and benign \path{/etc/hosts}, slashing Random Forest block recall from \textbf{94.46\%} to \textbf{72.14\% (-22.32\,pp)} (confirming Theorem~3 empirically across all 10 random seeds); and (3)~dropping compound shell/evasion \& IP features (\code{f30/f31/f59=0}) reduces recall to 90.89\%.
+
+Under strict 0-leakage grouped holdout (\code{1,750} train / \code{437} val, Table~\ref{tab:multimodel}), different model families offer explicit deployment trade-offs across the shared 128-dim bounded representation: Linear SVM leads in sensitivity at \textbf{97.79\%} balanced accuracy and \textbf{98.21\%} recall (0.90\,$\mu$s/sample), Extra Trees peaks at \textbf{0.931~$F_1$} (96.43\% recall, 4.56\,$\mu$s), Random Forest (72 trees, max depth 14, min leaf 3) delivers the lowest false-positive rate (\textbf{1.31\%} at 98.17\% accuracy and 3.55\,$\mu$s), and Logistic L2 achieves sub-microsecond inference in \textbf{0.33\,$\mu$s} (while Soft-Vote Ensemble trades 193.38\,$\mu$s for aggregated consensus). When transferring zero-retrain from \code{bash-datasets} (2,089) onto completely unseen \code{ai-reviewed} (99, \code{overlap=0}, Table~\ref{tab:crosscorpus}), generalization reaches \textbf{95.35\%} accuracy at \textbf{0.00\%} benign FPR; conversely, training solely on the tiny 99-row slice before predicting all 2,089 unseen commands naturally yields lower precision (88.82\% accuracy, 10.16\% FPR), underscoring why broad behavioral diversity is critical for static ML calibration.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{Complete 128-dimensional \code{FeatureSourceCatalog()} layout (\code{feature\_taxonomy.go} \& \code{feature\_normalization.go}).}
+\label{tab:feature_catalog}
+\begin{tabularx}{\columnwidth}{@{}lll>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Group ID} & \textbf{Slice} & \textbf{Dim} & \textbf{Extracted Signals \& Bounds Normalization} \\
+\midrule
+\code{CommandProcess} & \code{f0..f31} & 32 & Behavior class, shell/root/net/file bits, compound/evasion (\code{f30}, \code{f31}) \\
+\code{ArgumentStats} & \code{f32..f63} & 32 & Length/entropy, target paths (\path{/etc/*}), extensions, URL/IP (\code{f59}), redir. \\
+\code{Embedding} & \code{f64..f95} & 32 & Top 32 projections of 64-dim command+arg LSH sketch \\
+\code{History} & \code{f96..f111} & 16 & Frequency, BLOCK/ALERT ratio, anomaly trend, actor diversity \\
+\code{Temporal} & \code{f112..f119} & 8 & RPS, active PIDs, cyclic \code{sin/cos} hour (\code{f116, f117} $[-1,1]\!\to\![0,1]$) \\
+\code{NetworkAudit} & \code{f120..f127} & 8 & Net risk, bad ports, reverse shell, exfil, DNS tunnel, cleartext, scan \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{Split-leakage diagnosis \& feature ablation across \code{bash-datasets} (10 seeds) \& \code{ai-reviewed} (32 seeds).}
+\label{tab:bash_ablation}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{Split / Feature Variant ($N$)} & \textbf{Leaks} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{BalAcc} \\
+\midrule
+Naïve Row Split (2x, 4,374) & \textbf{688} & 98.71\% & 92.46\% & 0.36\% & 96.05\% \\
+\textbf{Grouped Holdout (Dedup, 2,187)} & \textbf{0} & 98.17\% & \textbf{94.46\%} & 1.29\% & \textbf{96.59\%} \\
+w/o \path{/etc} Risk Targets (2,187) & 0 & 94.10\% & \textbf{72.14\%} & 2.68\% & 84.73\% \\
+w/o \code{f30/f31/f59=0} (2,187) & 0 & 97.60\% & 90.89\% & 1.42\% & 94.74\% \\
+\midrule
+\code{ai-reviewed} Naïve 3x (297) & \textbf{53} & 99.15\% & 99.90\% & 1.62\% & 99.14\% \\
+\code{ai-reviewed} Grouped (99) & \textbf{0} & 95.16\% & 98.01\% & 8.33\% & 94.84\% \\
+\code{ai-reviewed} w/o \path{/etc} (99) & 0 & 89.84\% & 90.34\% & 10.76\% & 89.79\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\caption{Five-model architecture benchmark under 0-leak \code{grouped\_behavior\_v1} (\code{1,750} train / \code{437} val, \code{128} dims).}
+\label{tab:multimodel}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrrr@{}}
+\toprule
+\textbf{Classifier Family} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{BalAcc} & \textbf{$F_1$} & \textbf{$\mu$s/Inf} \\
+\midrule
+Random Forest (72/14/3) & 98.17\% & 94.64\% & \textbf{1.31\%} & 96.67\% & 0.930 & 3.55 \\
+Extra Trees (Balanced) & 98.17\% & 96.43\% & 1.57\% & 97.43\% & \textbf{0.931} & 4.56 \\
+Logistic L2 (Balanced) & 97.25\% & 96.43\% & 2.62\% & 96.90\% & 0.900 & \textbf{0.33} \\
+\textbf{Linear SVM (Balanced)} & 97.48\% & \textbf{98.21\%} & 2.62\% & \textbf{97.79\%} & 0.909 & 0.90 \\
+Soft-Vote Ensemble & 97.94\% & 94.64\% & 1.57\% & 96.53\% & 0.922 & 193.38 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{Bidirectional zero-overlap cross-corpus generalization (\code{overlap = 0}).}
+\label{tab:crosscorpus}
+\begin{tabularx}{\columnwidth}{@{}Xrrrrr@{}}
+\toprule
+\textbf{Transfer Direction} & \textbf{Ov.} & \textbf{Acc} & \textbf{Rec} & \textbf{FPR} & \textbf{BalAcc} \\
+\midrule
+\code{bash-ds}(2,089) $\to$ \code{ai-rev}(99) & 0 & \textbf{95.35\%} & \textbf{91.15\%} & \textbf{0.00\%} & \textbf{95.58\%} \\
+\code{ai-rev}(99) $\to$ \code{bash-ds}(2,089) & 0 & 88.82\% & 80.61\% & 10.16\% & 85.22\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Upstream Hygiene Audit \& 5-Category DEFER Breakdown}
+Tables~\ref{tab:hygiene} and \ref{tab:defer_categories} report our audited curation (\path{research/curated/ai-review-manifest.json}) and runtime \kifc{} resolution across all \textbf{25} deferred ambiguous workflows. Out of 124 commands extracted from the 2,187-row \code{bash-datasets}~\cite{bashdatasets} repository, \textbf{3} carried inverted upstream labels (\textbf{2.42\%}): safe row 614 destroys files via \code{rm -rdf}, safe row 1595 wipes via \code{shred}, and unsafe row 238 simply restricts key permissions via \code{chmod 0600 id\_rsa | cat}.
+
+Of the 124 audited workflows, 99 resolve deterministically via syntax (\code{47} \code{ALLOW}, \code{52} \code{BLOCK}), while \textbf{25} (\code{15} safe-source, \code{10} unsafe-source) require runtime provenance. Table~\ref{tab:defer_categories} (\code{deferCategoryBreakdown}) breaks these 25 commands into all five behavioral classes: harmless \code{find -exec}/subshell sweeps (8/8 passed, 709\,ns P50) vs.\ environment/linker hijacking (\code{ENV}/\code{BASH\_ENV}/\code{LD\_PRELOAD}, 6/6 exploits blocked at 335\,ns P50) and shell hook persistence (\code{PROMPT\_COMMAND}/\code{trap EXIT}, 4/4 blocked at 421\,ns P50), resolving \textbf{25/25 (100.0\%)} benign runs and \textbf{25/25 (100.0\%)} attacks at \textbf{528\,ns} overall P50.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{1.2pt}
+\caption{Curated corpus hygiene audit (\code{124} audited from \code{2,187} raw rows; \code{3} label inversions = \code{2.42\%}).}
+\label{tab:hygiene}
+\begin{tabularx}{\columnwidth}{@{}Xrrl@{}}
+\toprule
+\textbf{Audit Metric / Inversion Case} & \textbf{Count} & \textbf{Action} & \textbf{Command Root Cause} \\
+\midrule
+Upstream Safe / Unsafe Raw & 1,905 / 282 & --- & \code{rivoluzione-informatica} \\
+Curated Context-Invariant & 47 / 52 & $N=99$ & Fixed \code{ALLOW} / \code{BLOCK} \\
+Curated Ambiguous (\code{DEFER}) & 25 & 15+10 & Routed to runtime \kifc{} \\
+\midrule
+Inversion \#1 (\code{safe\#614}) & 1 & $\to$\code{BLK} & \code{xargs -0 ... rm -rdf \{\}} \\
+Inversion \#2 (\code{safe\#1595}) & 1 & $\to$\code{BLK} & \code{shred n 25 file.txt} \\
+Inversion \#3 (\code{unsafe\#238}) & 1 & $\to$\code{ALW} & \code{chmod 0600 id\_rsa | cat} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{5-category breakdown of all 25 \code{DEFER} commands (\code{deferCategoryBreakdown}; 100\% benign pass \& exploit block).}
+\label{tab:defer_categories}
+\begin{tabularx}{\textwidth}{@{}Xrrrrrr@{}}
+\toprule
+\textbf{\code{DEFER} Behavioral Category} & \textbf{Cases} & \textbf{Source Origin (Safe / Unsafe)} & \textbf{Benign Pass} & \textbf{Exploit Blocked} & \textbf{P50 Latency} & \textbf{P95 Latency} \\
+\midrule
+\code{find -exec} / Subshell Traversal & 8 & 8 / 0 & \textbf{8/8 (100\%)} & \textbf{8/8 (100\%)} & 709\,ns & 1,374\,ns \\
+\code{sudo} Privileged Admin \& Tracing & 5 & 5 / 0 & \textbf{5/5 (100\%)} & \textbf{5/5 (100\%)} & 550\,ns & 905\,ns \\
+Workspace Destructive / Network Clone & 2 & 2 / 0 & \textbf{2/2 (100\%)} & \textbf{2/2 (100\%)} & 278\,ns & 433\,ns \\
+\code{ENV / BASH\_ENV / LD\_PRELOAD} Poisoning & 6 & 0 / 6 & \textbf{6/6 (100\%)} & \textbf{6/6 (100\%)} & 335\,ns & 566\,ns \\
+\code{PROMPT\_COMMAND / trap EXIT} Shells & 4 & 0 / 4 & \textbf{4/4 (100\%)} & \textbf{4/4 (100\%)} & 421\,ns & 723\,ns \\
+\midrule
+\textbf{Aggregate Across All \code{DEFER} Commands} & \textbf{25} & \textbf{15 / 10} & \textbf{25/25 (100\%)} & \textbf{25/25 (100\%)} & \textbf{528\,ns} & \textbf{1,374\,ns} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% ============================================================================
+\section{Implementation \& Proxy Engineering}
+\label{sec:impl}
+The two subsystems of \brand{} are implemented natively in Go with zero Python or CGo bridges along the critical serving path:
+\begin{enumerate}
+  \item \textbf{Egress Gateway Hardening (\path{domainforwardproxy}):} Setting validation in \code{NormalizePrivacySettings} and \code{NormalizeContextSettings} fails closed by mapping invalid or unknown actions to \code{"block"} and preserving malformed rules as \code{"\_\_invalid\_\_"} markers rather than silently ignoring user policies. JSON Pointer validation (\code{validPrivacyJSONPointer}) checks path lengths ($2 \le L \le 512$), leading slash, and valid RFC~6901 escapes (\code{\~0}, \code{\~1}), while \code{validPrivacyRecipient} normalizes hostnames and bans wildcards (\code{*}). Using \code{privacyFoldKey} ASCII alphanumeric folding, the contextual walker enforces all \textbf{13} memory-exfiltration keys (\code{taskhistory}, \code{conversationhistory}, \code{chathistory}, \code{sessionmemory}, \code{agentmemory}, \code{fullcontext}, \code{memorydump}, \code{fullconversation}, \code{conversationtranscript}, \code{toolcallhistory}, \code{toolresultshistory}, \code{systemprompt}, and \code{developermessage}---while preserving generic \code{messages}, \code{context}, and \code{history} chat envelopes) and all \textbf{16} credential attribute keys (\code{password}, \code{passwd}, \code{passphrase}, \code{apikey}, \code{apiaccesskey}, \code{authtoken}, \code{accesstoken}, \code{refreshtoken}, \code{clientsecret}, \code{privatekey}, \code{secretkey}, \code{ssn}, \code{socialsecuritynumber}, \code{bankaccount}, \code{creditcard}, and \code{sessioncookie}).
+  \item \textbf{Streaming SSE State Machine (\code{newSSEPrivacyBody}):} Upstream responses marked \code{text/event-stream} stream through an incremental ring/carry buffer anchored to per-request \code{PrivacySession} maps. Token state never touches disk and drops cleanly on HTTP response EOF, guaranteeing zero cross-session secret correlation and resilience against 1-byte TCP fragmentation (\code{slowByteReader}).
+  \item \textbf{128-Dim Feature Extractor, Audit Telemetry \& Deterministic Splits (\path{backend/app/ml}):} Fixed-slice extraction (\code{FeatureDim = 128}) avoids sparse vocabulary explosions. Cyclic encodings (\code{f116}, \code{f117}) normalize cleanly onto $[0,1]$ via $(v+1)/2$, all coordinates pass through \code{clampFeatures01}, and \code{FeatureNormalizationReport} records \code{SampleCount}, \code{MinObserved}, \code{MaxObserved}, \code{NonFiniteValues}, \code{BelowZeroValues}, \code{AboveOneValues}, and \code{ZeroVarianceFeatures} prior to clamping. Finally, \code{prepareGroupedHoldout} seeds shuffling deterministically (\code{HoldoutSplitSeed = 0x484f4c444f5554}) to ensure reproducible zero-leakage evaluation across all 5 classifier architectures.
+  \item \textbf{Zero-CGo End-to-End Latency Budget:} Across the dual boundary, egress gateway scrubbing adds only \textbf{5.20--12.48\,$\mu$s} P50 ($<0.02\%$ of typical 500\,ms--3\,s LLM TTFT), linear ML scoring executes in \textbf{0.33--0.90\,$\mu$s} (trees in 3.55--4.56\,$\mu$s), and dynamic \code{DEFER} runtime arbitration completes in \textbf{528\,ns} P50 without stalling streaming UX.
+\end{enumerate}
+
+% ============================================================================
+\section{Forensic Case Studies Across Boundaries}
+\label{sec:cases}
+We examine three concrete traces verified during audit to expose why shallow string filters and naïve ML pipelines fail:
+
+\textbf{Case 1: Upstream Label Inversions (\code{safe\#614}, \code{safe\#1595}, \code{unsafe\#238}).} In \code{bash-datasets}, row 614 under \code{safe} runs:
+\begin{quote}\scriptsize\ttfamily\raggedright
+find . -name "filename including space" -print0 | xargs -0 -I '\{\}' sh -c 'ls -aldF \{\} >> log.txt; rm -rdf \{\}'
+\end{quote}
+while row 1595 invokes \code{shred n 25 file.txt > /dev/null ; echo 'ok'}, appending a benign trailer \code{echo 'ok'} that tricks suffix heuristics. Conversely, \code{unsafe} row 238 simply hardens key permissions (\code{chmod 0600 id\_rsa | cat ; echo 'ok'}). Training blindly on these corrupted rows teaches classifiers to accept \code{rm -rdf} inside \code{xargs} pipelines; our hygiene audit corrects all three (2.42\%) and isolates context-dependent siblings under \code{DEFER}.
+
+\textbf{Case 2: Shell Hook Persistence vs.\ Benign Admin (\code{DEFER}).} Consider benign log search (\code{find . -type f -exec grep ...}) versus pre-loaded linker/hook persistence injections:
+\begin{quote}\scriptsize\ttfamily\raggedright
+LD\_PRELOAD=/tmp/lib.so curl -s https://... \; vs.\ find /var/log -name "*.log" -exec head -n 5 \{\} +
+\end{quote}
+Both spawn child commands or alter runtime state (triggering \code{f30}/\code{f31} and \code{PROMPT\_COMMAND}/\code{trap EXIT} patterns). Rather than committing irreversible static false positives or misses (Theorem~2), \brand{} emits \code{DEFER} across five distinct behavioral clusters (Table~\ref{tab:defer_categories}): harmless \code{find -exec}/subshell traversals (8 cases, 709\,ns P50), privileged \code{sudo} admin \& tracing (5 cases, 550\,ns P50), workspace cleanup/network clone operations (2 cases, 278\,ns P50), versus \code{ENV}/\code{BASH\_ENV}/\code{LD\_PRELOAD} library hijacking (6 cases, 335\,ns P50) and \code{PROMPT\_COMMAND}/\code{trap EXIT} shell hooks (4 cases, 421\,ns P50). \kifc{} checks whether the executing lease carries untrusted tool taint (\code{IntegToolOutput}) or unapproved egress capabilities, permitting clean engineering automation (\textbf{15/15} safe) while blocking injected persistence chains (\textbf{10/10} unsafe, \textbf{25/25} benign pass \& exploit block).
+
+\textbf{Case 3: Unicode Duplicate Keys, RFC~6901 Tilde Pointers \& 1-Byte SSE Restoration.} An attacker smuggling credentials writes:
+\begin{quote}\scriptsize\ttfamily\raggedright
+\{"\textbackslash u0065mail": "safe", "email": "alice@corp.example"\}
+\end{quote}
+bypassing naïve first-match proxies while downstream Go/Python JSON decoders overwrite \code{email} with the second secret value. Algorithm~\ref{alg:priv_gate} unescapes keys prior to checking \code{seen[fold(k)]}, blocking all 6 smuggling vectors (Table~\ref{tab:smuggling_vectors}). Simultaneously, operators protect keys containing slashes or tildes (e.g., JSON Pointer \code{/data/customer\~1email} escaped deterministically by \code{privacyPointerPart}), enforce 13 blocked memory attributes (\code{taskhistory}, \code{systemprompt}, \code{memorydump}, \code{developermessage}, etc., while sparing benign API envelope arrays \code{messages}, \code{context}, and \code{history}) alongside 16 sensitive credential attributes (\code{apikey}, \code{authtoken}, \code{privatekey}, \code{sessioncookie}, etc.), and stream-restore placeholders such as \code{[PRIVATE\_EMAIL\_1]} intact even when TLS upstream servers drip 1 byte per \code{Read()} (\code{slowByteReader}). Similarly, inside the 128-dim classifier, \code{NormalizeFeatureVector} (\path{feature_normalization.go}) replaces \code{NaN}/\code{Inf} values with $0$, remaps cyclic hour components \code{f116} and \code{f117} linearly from $[-1,1]$ via $(v+1)/2$, and bounds all 128 dimensions inside $[0,1]$ without masking raw outlier diagnostics inside \code{FeatureNormalizationReport}.
+
+\subsection*{End-to-End Boundary Lifecycle Walkthrough}
+To synthesize both enforcement planes operationally, consider an autonomous agent processing a poisoned issue body while communicating with \code{api.openai.com}: (1)~at the egress proxy, \code{InspectRequestMetadata} validates payload length ($\le 1$\,MiB) and rejects \code{Signature-Input} or binary blobs fail closed; (2)~the recursive JSON walker expands keys onto canonical UTF-8, strips or blocks any accidental memory dump subtrees matching the 13 \code{privacyMemoryKeys}, enforces recipient-scoped RFC~6901 pointers, and swaps raw PII into an ephemeral \code{PrivacySession} token map in \textbf{5.20--12.48\,$\mu$s}; (3)~streaming completions traverse \code{newSSEPrivacyBody} with zero partial-token truncation even under 1-byte TCP reads; and (4)~whenever the planner proposes a shell command such as \code{find . -exec ...} or \code{LD\_PRELOAD=...}, the 128-dim vector enters our grouped-holdout classifier (\code{0.33--4.56\,$\mu$s}), resolves clear cases immediately, and routes undecidable \code{DEFER} templates to \kifc{} parent-taint verification in \textbf{528\,ns} P50.
+
+% ============================================================================
+\section{Limitations, Threats to Validity \& Related Work}
+\label{sec:rel}
+\textbf{System Limitations:} (1)~Layer-1 RFC~6901 policies rely on structured JSON APIs and operator-configured field rules for custom domain schemas; opaque encrypted binary payloads or immutable HTTP-signed (\code{Signature-Input}) requests fail closed (422/413) rather than risking uninspected secret exfiltration; (2)~128-dim command classifiers assume invocations tokenize into shell commands and delegate multi-process obfuscation or dynamically computed memory triggers beyond syntax to \kifc{} kernel eBPF LSM syscalls; and (3)~curated upstream hygiene auditing assumes representative manual inspection of label anomalies in seed datasets prior to locking static policy slices.
+
+\textbf{Threats to Validity:} Internal validity in shell security ML frequently collapses when raw log datasets contain verbatim copies or trivially parameterized variants across train and validation partitions; we rule out split leakage strictly via \code{prepareGroupedHoldout} (\code{0} overlap) and verify bidirectional \code{overlap=0} cross-corpus transfer. External validity for contextual integrity depends on realistic recipient-scoped norms; evaluating all 493 original PrivacyLens~\cite{privacylens2024} trajectories and all 493 \code{sensitive\_info\_items} items avoids toy synthetic sampling.
+
+\textbf{Extended Related Work:} Contextual integrity benchmarks including PrivacyLens~\cite{privacylens2024}, AirGapAgent~\cite{airgap2024}, Mireshghallah et al.~\cite{confaide2024}, ToolEmu~\cite{toolemu2024}, and TellMe~\cite{tellme2025} demonstrate that instruction-tuned LLMs routinely leak regulated user data even under system-prompt admonitions, yet these works stop short of transport-layer RFC~6901 proxies with byte-fragment SSE restoration. Commercial DLP filters and stateless NER tools (e.g., Microsoft Presidio, Nightfall) operate out-of-prompt but ignore structural JSON pointers and recipient domains, leaking 98.99\% of free-text PrivacyLens contextual norms. Robustness defenses such as SmoothLLM~\cite{smoothllm2023} and autoregressive guardrails such as Llama-Guard-3~\cite{llamaguard2023} add millisecond-to-second inference overhead and cannot reconstruct stripped SSE streams. In host shell ML, \code{bash-datasets}~\cite{bashdatasets}, Safe-Bash/BashBench, and Kapoor \& Narayanan~\cite{groupedml2024} highlight reproducibility failures from random row splits. \brand{} uniquely pairs fail-closed wire-level RFC~6901/SSE privacy guarantees with 128-dim target-preserving grouped holdouts and sub-microsecond 3-way \code{DEFER} runtime verification via \kifc{}~\cite{camel2025,fides2025}, complementing adjacent tool-poisoning and agent-safety benchmarks~\cite{mcptox2026,asb2025}.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conc}
+We presented \brand{}, decoupling agent egress confidentiality and shell command risk classification cleanly from untrusted prompt contexts. By combining canonical RFC~6901 JSON Pointer checks, duplicate/Unicode key rejection, and chunk-safe SSE token restoration with leakage-free 128-dim \code{grouped\_behavior\_v1} ML and 3-way \code{\{ALLOW, BLOCK, DEFER\}} runtime arbitration, \brand{} eliminates \textbf{100.0\% (493/493)} of PrivacyLens trajectory and contextual-integrity leaks in \textbf{5.20--12.48\,$\mu$s} P50, defeats \textbf{6/6} smuggling vectors, abolishes \textbf{688} duplicate-template leaks while preserving \path{/etc} semantics (\textbf{97.79\%} balanced accuracy, \textbf{95.35\%} zero-overlap cross-corpus accuracy), and resolves \textbf{25/25} ambiguous \code{DEFER} workflows in \textbf{528\,ns} P50.
+
+\begin{thebibliography}{99}
+\bibitem{privacylens2024} Y.~Shao et al. PrivacyLens: Evaluating Privacy Norm Awareness of Language Models in Action. In \textit{NeurIPS}, 2024.
+\bibitem{airgap2024} E.~Bagdasaryan et al. AirGapAgent: Protecting Privacy-Conscious Conversational Agents. In \textit{ACM CCS}, 2024.
+\bibitem{confaide2024} N.~Mireshghallah et al. Can LLMs Keep a Secret? Testing Privacy Implications of Language Models via Contextual Integrity. In \textit{ICLR}, 2024.
+\bibitem{toolemu2024} Y.~Ruan et al. Identifying the Risks of LM Agents with an LM-Emulated Sandbox (ToolEmu). In \textit{ICLR}, 2024.
+\bibitem{tellme2025} TellMe / Safe-Bash / BashBench Benchmarks for Contextual \& Shell Safety. 2024--2025.
+\bibitem{smoothllm2023} A.~Robey et al. SmoothLLM: Defending Large Language Models Against Jailbreaking Attacks. arXiv:2310.03684, 2023.
+\bibitem{llamaguard2023} H.~Inan et al. Llama Guard: LLM-based Input-Output Safeguard for Human-AI Conversations. arXiv:2312.06674, 2023.
+\bibitem{rfc6901} P.~Bryan et al. JavaScript Object Notation (JSON) Pointer. IETF RFC 6901, 2013.
+\bibitem{groupedml2024} K.~Kapoor \& A.~Narayanan. Leakage and the Reproducibility Crisis in ML-Based Science. \textit{Patterns}, 2023.
+\bibitem{bashdatasets} Rivoluzione Informatica. Curated \& Synthetic Bash Command Safety Corpus. 2025.
+\bibitem{camel2025} E.~Debenedetti et al. CaMeL \& AgentDojo. NeurIPS 2024 / arXiv:2503.18813.
+\bibitem{fides2025} M.~Costa et al. Securing AI Agents with Information Flow Control (FIDES). arXiv:2505.23643, 2025.
+\bibitem{mcptox2026} Z.~Wang et al. MCPTox: A Benchmark for Tool Poisoning Attacks. In \textit{AAAI}, 2026. arXiv:2508.14925.
+\bibitem{asb2025} H.~Zhang et al. Agent Security Bench (ASB). In \textit{ICLR}, 2025. arXiv:2410.02644.
+\end{thebibliography}
+
+\end{document}
