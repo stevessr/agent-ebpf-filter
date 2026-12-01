@@ -1,0 +1,110 @@
+name: Hybrid model and SELinux policy budget sweep
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/ml-hybrid-policy-sweep.py
+      - .github/workflows/ml-hybrid-policy-sweep.yml
+      - backend/app/ml/**
+      - backend/app/decision_training*.go
+      - backend/cmd/ml-train/**
+
+permissions:
+  contents: read
+
+jobs:
+  neural-te-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install offline policy compiler and query tools
+        run: sudo apt-get update && sudo apt-get install -y secilc setools
+      - name: Install CPU training runtime
+        run: python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Train and compare exact parameter budgets against compiled TE policy
+        run: python scripts/ml-hybrid-policy-sweep.py --require-selinux --output artifacts/hybrid-policy-sweep.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-policy-sweep
+          path: artifacts/hybrid-policy-sweep.json
+          if-no-files-found: error
+          retention-days: 14
+
+  native-candidates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [random_forest, logistic, knn]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            go.work.sum
+            backend/go.sum
+      - name: Install native build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler clang llvm libbpf-dev libelf-dev
+      - name: Generate protobuf bindings
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          mkdir -p backend/pb
+          protoc --go_out=backend/pb --go_opt=paths=source_relative -I proto \
+            proto/tracker_common.proto proto/tracker_events.proto proto/tracker_registration.proto \
+            proto/tracker_system.proto proto/tracker_config.proto proto/tracker_shell.proto
+      - name: Generate eBPF bindings
+        working-directory: backend/ebpf
+        run: |
+          go generate
+          go generate gen_tls.go
+          go generate gen_cgroup.go
+          go generate gen_lsm.go
+      - name: Compare native classifier and feature-transform variants
+        working-directory: backend
+        env:
+          FAMILY: ${{ matrix.family }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          corpus=../research/curated/ai-reviewed-bash-actions.jsonl
+          digest="$(sha256sum "$corpus" | cut -d' ' -f1)"
+          mkdir -p artifacts/native-hybrid
+          go build -o artifacts/native-train ./cmd/ml-train
+          base="$FAMILY"
+          if [ "$FAMILY" = logistic ]; then base=logistic_regression; fi
+          failed=0
+          for model in "$base" "${FAMILY}_attention" "${FAMILY}_scaled_dot_product" "${FAMILY}_multi_head" "${FAMILY}_rwkv" "${FAMILY}_mamba"; do
+            for seed in 20261108 20261109 20261110; do
+              out="artifacts/native-hybrid/$model-$seed.bin"
+              if ! artifacts/native-train --model-type "$model" --seed "$seed" \
+                --dataset-file "$corpus" --dataset-sha256 "$digest" --dataset-license CC-BY-SA-4.0 \
+                --output "$out" > "$out.log" 2>&1; then
+                cat "$out.log"
+                failed=1
+              else
+                wc -c < "$out" > "$out.serialized-bytes"
+              fi
+            done
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-hybrid-${{ matrix.family }}
+          path: |
+            backend/artifacts/native-hybrid/*.manifest.json
+            backend/artifacts/native-hybrid/*.serialized-bytes
+            backend/artifacts/native-hybrid/*.log
+          if-no-files-found: warn
+          retention-days: 14
