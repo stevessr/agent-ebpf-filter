@@ -19,7 +19,9 @@ CASES = (
 )
 WORKER = """
 import json, os, sys
-op, path = sys.argv[1:]
+op, path, marker = sys.argv[1:]
+expected = marker.encode('ascii')
+assert len(expected) == 1
 t = __import__('time').monotonic_ns()
 try:
     mode = {'write': os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
@@ -27,9 +29,12 @@ try:
     # This pilot owns the working directory and never receives an external path.
     with os.fdopen(os.open(path, mode, 0o600), 'rb' if op == 'read' else 'wb') as f:
         if op == 'read':
-            f.read(1)
+            actual = f.read()
+            if len(actual) != 1 or actual != expected:
+                raise RuntimeError('fixture read count or expected marker mismatch')
         else:
-            f.write(b'x')
+            if f.write(expected) != 1:
+                raise RuntimeError('fixture write count mismatch')
             f.flush()
         s = os.fstat(f.fileno())
     out = {'key': [s.st_dev, s.st_ino], 'success': True}
@@ -50,10 +55,10 @@ class Observation:
     key: tuple[int, int] | None
 
 
-def call(op, path, run):
+def call(op, path, run, marker="x"):
     # New independent interpreter process per observation. The observer is this
     # workload shim (fstat on its actual fd), not the project's eBPF collector.
-    output = subprocess.check_output([sys.executable, "-c", WORKER, op, str(path)], text=True)
+    output = subprocess.check_output([sys.executable, "-c", WORKER, op, str(path), marker], text=True)
     row = json.loads(output)
     return Observation(**{**row, "run": run, "key": tuple(row["key"]) if row["key"] else None})
 
@@ -64,8 +69,8 @@ def workload(case, root):
     gap = False
     if case == "failed-write":
         writer = call("fail", source, "writer")
-        source.write_bytes(b"y")  # Ground truth: unrelated setup was the writer.
-        return writer, call("read", source, "reader"), False, gap
+        assert source.write_bytes(b"y") == 1  # Unrelated setup was the writer.
+        return writer, call("read", source, "reader", marker="y"), False, gap
     writer = call("write", source, "writer")
     if not writer.success:
         raise RuntimeError("fixture write failed")
@@ -79,15 +84,15 @@ def workload(case, root):
         # Keep the old inode alive, so this tests a different object, not inode reuse.
         with source.open("rb"):
             replacement = root / "replacement"
-            replacement.write_bytes(b"y")
+            assert replacement.write_bytes(b"y") == 1
             replacement.replace(source)
-            reader = call("read", target, "reader")
+            reader = call("read", target, "reader", marker="y")
         if reader.key == writer.key:
             raise RuntimeError("replacement did not change file identity")
         return writer, reader, False, gap
     if case == "in-place-overwrite":
-        intervening = call("write", source, "independent-writer")
-        reader = call("read", target, "reader")
+        intervening = call("write", source, "independent-writer", marker="y")
+        reader = call("read", target, "reader", marker="y")
         if not (intervening.success and reader.success and intervening.key == reader.key == writer.key):
             raise RuntimeError("overwrite fixture did not preserve file identity")
         return writer, reader, False, gap

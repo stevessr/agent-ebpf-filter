@@ -9,8 +9,10 @@ python3 benchmarks/provenance-pilot/run.py --repeats 24 --json /tmp/provenance-p
 Two independent Python workers stand in for labeled Agent runs. They perform
 real benign file I/O in a private temporary directory; the workload shim calls
 `fstat` on its actual descriptors. An offline scorer consumes only the paired
-observation metadata. It does **not** use the project's collector, inspect file
-contents, measure overhead, or test a deployed agent. Suite labels are by
+observation metadata. Fixture workers verify one-byte I/O and distinct benign
+markers to establish which version was read; no bytes or markers are passed to
+the scorer or exported. The suite does **not** use the project's collector,
+measure overhead, or test a deployed agent. Suite labels are by
 construction. Repeated executions of a fixture are not independent workloads.
 
 | Case | Pair ground truth |
