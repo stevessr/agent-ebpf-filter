@@ -1,0 +1,150 @@
+{
+  "arch": "x86_64",
+  "cases": {
+    "delayed-read": {
+      "object_selective:tp": 24,
+      "path_window:fn": 24,
+      "pid_only:fn": 24
+    },
+    "event-gap": {
+      "object_selective:unknown_pos": 24,
+      "path_window:tp": 24,
+      "pid_only:fn": 24
+    },
+    "failed-write": {
+      "object_selective:tn": 24,
+      "path_window:tn": 24,
+      "pid_only:tn": 24
+    },
+    "hard-link": {
+      "object_selective:tp": 24,
+      "path_window:fn": 24,
+      "pid_only:fn": 24
+    },
+    "identity-unavailable": {
+      "object_selective:unknown_pos": 24,
+      "path_window:tp": 24,
+      "pid_only:fn": 24
+    },
+    "in-place-overwrite": {
+      "object_selective:fp": 24,
+      "path_window:fp": 24,
+      "pid_only:tn": 24
+    },
+    "rename": {
+      "object_selective:tp": 24,
+      "path_window:fn": 24,
+      "pid_only:fn": 24
+    },
+    "replaced-object": {
+      "object_selective:tn": 24,
+      "path_window:fp": 24,
+      "pid_only:tn": 24
+    },
+    "same-path": {
+      "object_selective:tp": 24,
+      "path_window:tp": 24,
+      "pid_only:fn": 24
+    }
+  },
+  "experiment": "paired-workload pilot, not production detector benchmark",
+  "kernel": "6.18.64",
+  "methods": {
+    "object_selective": {
+      "coverage": 0.7777777777777778,
+      "false_link_rate": 0.3333333333333333,
+      "fn": 0,
+      "fp": 24,
+      "n": 216,
+      "precision": 0.8,
+      "recall_including_abstentions": 0.6666666666666666,
+      "tn": 48,
+      "tp": 96,
+      "unknown_neg": 0,
+      "unknown_pos": 48
+    },
+    "path_window": {
+      "coverage": 1.0,
+      "false_link_rate": 0.6666666666666666,
+      "fn": 72,
+      "fp": 48,
+      "n": 216,
+      "precision": 0.6,
+      "recall_including_abstentions": 0.5,
+      "tn": 24,
+      "tp": 72,
+      "unknown_neg": 0,
+      "unknown_pos": 0
+    },
+    "pid_only": {
+      "coverage": 1.0,
+      "false_link_rate": 0.0,
+      "fn": 144,
+      "fp": 0,
+      "n": 216,
+      "precision": null,
+      "recall_including_abstentions": 0.0,
+      "tn": 72,
+      "tp": 0,
+      "unknown_neg": 0,
+      "unknown_pos": 0
+    }
+  },
+  "not_measured": [
+    "project collector",
+    "live eBPF",
+    "throughput",
+    "latency",
+    "PID reuse"
+  ],
+  "python": "3.12.16",
+  "repeats_per_case": 24,
+  "same_evidence_available_subset": {
+    "object_selective": {
+      "coverage": 1.0,
+      "false_link_rate": 0.3333333333333333,
+      "fn": 0,
+      "fp": 24,
+      "n": 168,
+      "precision": 0.8,
+      "recall_including_abstentions": 1.0,
+      "tn": 48,
+      "tp": 96,
+      "unknown_neg": 0,
+      "unknown_pos": 0
+    },
+    "path_window": {
+      "coverage": 1.0,
+      "false_link_rate": 0.6666666666666666,
+      "fn": 72,
+      "fp": 48,
+      "n": 168,
+      "precision": 0.3333333333333333,
+      "recall_including_abstentions": 0.25,
+      "tn": 24,
+      "tp": 24,
+      "unknown_neg": 0,
+      "unknown_pos": 0
+    },
+    "pid_only": {
+      "coverage": 1.0,
+      "false_link_rate": 0.0,
+      "fn": 96,
+      "fp": 0,
+      "n": 168,
+      "precision": null,
+      "recall_including_abstentions": 0.0,
+      "tn": 72,
+      "tp": 0,
+      "unknown_neg": 0,
+      "unknown_pos": 0
+    }
+  },
+  "simulated": [
+    "30s timestamp transform",
+    "file-identity suppression",
+    "event-gap flag"
+  ],
+  "source": "independent OS subprocesses, successful fd observations, offline scorer",
+  "started_unix_ns": 1796353999157629509
+}
