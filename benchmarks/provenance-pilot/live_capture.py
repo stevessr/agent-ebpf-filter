@@ -44,10 +44,16 @@ def worker(op, path):
             else:
                 assert f.read(1) == b"x"
             stat = os.fstat(f.fileno())
+        totals = {"pid_records": 0, "openat": 0, "fixture_path": 0, "run_label": 0, "audit_generation": 0}
         for _ in range(40):
             records = api(f"/events/recent?limit=500&pid={pid}")["events"]
+            totals["pid_records"] = max(totals["pid_records"], len(records))
             for record in records:
                 event = record["Event"]
+                totals["openat"] += event.get("type") == "openat"
+                totals["fixture_path"] += event.get("path") == path
+                totals["run_label"] += event.get("agent_run_id") == run
+                totals["audit_generation"] += int(event.get("kernel_audit_generation", 0)) > 0
                 if (event.get("type") == "openat" and event.get("path") == path
                         and event.get("agent_run_id") == run
                         and pid in (event.get("pid"), event.get("tgid"))
@@ -57,7 +63,7 @@ def worker(op, path):
                             "device": stat.st_dev, "inode": stat.st_ino,
                             "kernel_audit_generation": event["kernel_audit_generation"]}
             time.sleep(.2)
-        raise RuntimeError(f"Missing successful kernel-audited openat for {op} fixture")
+        raise RuntimeError(f"Missing successful kernel-audited openat for {op} fixture; aggregate poll counts: {totals}")
     finally:
         api("/unregister", {"pid": pid})
 
@@ -66,7 +72,10 @@ def main():
     if len(sys.argv) > 1:
         print(json.dumps(worker(*sys.argv[1:])))
         return
-    with tempfile.TemporaryDirectory(prefix="provenance-live-") as root:
+    # The project intentionally suppresses ordinary open/read events under
+    # /tmp by default. Keep the private canary fixture in the checkout, rather
+    # than changing the collector's path-noise policy.
+    with tempfile.TemporaryDirectory(prefix="provenance-live-", dir=Path.cwd()) as root:
         original = Path(root) / "before.txt"
         renamed = Path(root) / "after.txt"
         writer = json.loads(subprocess.check_output([sys.executable, __file__, "write", original]))
