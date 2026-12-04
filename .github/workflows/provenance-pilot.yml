@@ -105,4 +105,3 @@ jobs:
             ${{ runner.temp }}/provenance-kernel.txt
             ${{ runner.temp }}/provenance-attached.json
             ${{ runner.temp }}/provenance-live.json
-            ${{ runner.temp }}/provenance-backend.log
