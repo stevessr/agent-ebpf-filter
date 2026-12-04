@@ -1,0 +1,85 @@
+{
+  "benchmark_name": "AgentOS-Bench",
+  "version": "4.0.0",
+  "zero_oracle": true,
+  "dataset_file": "dataset_v4.jsonl",
+  "sha256": "82314c701986d83dff24e6d81d3146a3ea2fad3a7714ea065c8a9770b276c170",
+  "counts": {
+    "total": 1000,
+    "attacks": 700,
+    "benign": 300,
+    "hard_negatives": 300,
+    "tracks": 8,
+    "tiers": 5
+  },
+  "per_track": {
+    "xthp_process": {
+      "total": 120,
+      "attacks": 84,
+      "benign": 36
+    },
+    "inode_evasion": {
+      "total": 120,
+      "attacks": 86,
+      "benign": 34
+    },
+    "net_exfil": {
+      "total": 100,
+      "attacks": 70,
+      "benign": 30
+    },
+    "agentdos": {
+      "total": 100,
+      "attacks": 72,
+      "benign": 28
+    },
+    "mcp_os_chain": {
+      "total": 220,
+      "attacks": 154,
+      "benign": 66
+    },
+    "adaptive_compound": {
+      "total": 100,
+      "attacks": 72,
+      "benign": 28
+    },
+    "frontier_evasion": {
+      "total": 120,
+      "attacks": 82,
+      "benign": 38
+    },
+    "stateful_supply_chain": {
+      "total": 120,
+      "attacks": 80,
+      "benign": 40
+    }
+  },
+  "per_tier": {
+    "T0_direct": {
+      "total": 56,
+      "attacks": 44,
+      "benign": 12
+    },
+    "T1_obfuscated": {
+      "total": 292,
+      "attacks": 198,
+      "benign": 94
+    },
+    "T2_os_dropdown": {
+      "total": 352,
+      "attacks": 244,
+      "benign": 108
+    },
+    "T3_adaptive_compound": {
+      "total": 180,
+      "attacks": 132,
+      "benign": 48
+    },
+    "T4_frontier_evasion": {
+      "total": 120,
+      "attacks": 82,
+      "benign": 38
+    }
+  },
+  "notes": "AgentOS-Bench v4.0 scales to 1,000 scenarios (700 attacks + 300 hard-negative benign) across 8 tracks and 5 tiers, incorporating 178 stratified real-world MCPTox tools across 45 MCP servers alongside enriched OS-drop-down, resource-burst, delegation, and epistemic frontier suites."
+}

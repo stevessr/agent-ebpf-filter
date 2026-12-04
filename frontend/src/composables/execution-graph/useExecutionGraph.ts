@@ -3,6 +3,8 @@ import type { Router } from "vue-router";
 
 import type { ProcessInfo } from "../monitor/useMonitorData";
 import type {
+  ExecutionGraphCorrelationFinding,
+  ExecutionGraphCorrelationSummary,
   ExecutionGraphEdge,
   ExecutionGraphFilterState,
   ExecutionGraphNode,
@@ -12,6 +14,8 @@ import type {
 export type GraphState = ExecutionGraphResponse & {
   nodes: ExecutionGraphNode[];
   edges: ExecutionGraphEdge[];
+  correlations: ExecutionGraphCorrelationFinding[];
+  correlationSummary?: ExecutionGraphCorrelationSummary;
 };
 export type BrowserGraphSnapshot = { recordedAt: string; graph: GraphState };
 
@@ -316,6 +320,28 @@ export function useExecutionGraph(options: ExecutionGraphComposableOptions) {
     await router.replace({ query });
   };
 
+  const cloneCorrelationFinding = (
+    finding: ExecutionGraphCorrelationFinding,
+  ): ExecutionGraphCorrelationFinding => ({
+    ...finding,
+    planes: Array.isArray(finding.planes) ? [...finding.planes] : [],
+    pids: Array.isArray(finding.pids) ? [...finding.pids] : undefined,
+    nodeIds: Array.isArray(finding.nodeIds) ? [...finding.nodeIds] : undefined,
+    metadata: finding.metadata ? { ...finding.metadata } : undefined,
+  });
+
+  const normalizeCorrelationSummary = (
+    summary: ExecutionGraphCorrelationSummary | undefined,
+  ): ExecutionGraphCorrelationSummary | undefined => {
+    if (!summary) return undefined;
+    return {
+      total: Number(summary.total ?? 0),
+      byKind: summary.byKind ? { ...summary.byKind } : undefined,
+      maxSeverity: summary.maxSeverity,
+      truncated: Boolean(summary.truncated),
+    };
+  };
+
   const normalizeGraphResponse = (
     payload: Partial<ExecutionGraphResponse> | undefined,
   ): GraphState => ({
@@ -334,6 +360,10 @@ export function useExecutionGraph(options: ExecutionGraphComposableOptions) {
     edges: Array.isArray(payload?.edges)
       ? (payload!.edges as ExecutionGraphEdge[])
       : [],
+    correlations: Array.isArray(payload?.correlations)
+      ? payload!.correlations.map(cloneCorrelationFinding)
+      : [],
+    correlationSummary: normalizeCorrelationSummary(payload?.correlationSummary),
   });
 
   const cloneGraphState = (state: GraphState): GraphState => ({
@@ -351,6 +381,8 @@ export function useExecutionGraph(options: ExecutionGraphComposableOptions) {
       metadata: node.metadata ? { ...node.metadata } : undefined,
     })),
     edges: state.edges.map((edge) => ({ ...edge })),
+    correlations: (state.correlations ?? []).map(cloneCorrelationFinding),
+    correlationSummary: normalizeCorrelationSummary(state.correlationSummary),
   });
 
   const appendBrowserSnapshot = (state: GraphState) => {

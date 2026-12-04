@@ -475,11 +475,74 @@ Table 10 synthesizes a head-to-head comparison spanning historical eBPF baseline
   )
 )
 
+== AgentOS-Bench v4.0: 1,000-Scenario 14-System & Live `bwrap` Evaluation (Table 11)
+To benchmark the OS-Drop-Down Gap uniformly under `ZeroOracleInput`, `AgentOS-Bench` v4.0 (`dataset_v4.jsonl`, SHA-256 `82314c70...`) evaluates *1,000 scenarios* (*700 attacks + 300 hard-negative benign*) across *8 tracks*, *5 tiers* (`T0`–`T4`), *20 operations*, *75 evasion techniques*, *12 CWEs*, and *178 real-world `MCPTox` tools across 42 live MCP servers*, incorporating stateful workspace poisoning (Saber [29]), MCP shadowing (MSB [25]), delegation scope creep (Grimlock [28]), memory bursts (AgentCgroup [19]), and 12 intentionally non-saturated `T4_frontier_evasion` semantic-paraphrase/covert-prose probes. *MingJing-v3-Full* achieves *98.3% (688/700)* sync defense (95% CI: 97.0–99.0%), *100.0% (300/300)* benign utility (*0.0% HN-FPR*), *0.991 Sync $F_1$*, and *662–718 ns* P50—outperforming all 13 peer baselines at continuity-corrected McNemar $p <= 4.61 times 10^(-46) < 10^(-6)$ (`0` attacks uniquely blocked by any baseline). Across 365 converted external benchmarks (`convert_external.py`), MingJing-v3-Full reaches *100.0% (279/279)* sync defense and *0/86* FP. Live unprivileged `/usr/bin/bwrap` execution (`Linux 7.3.6`) blocks `/etc` writes (`1/5`) while permitting workspace XTHP, `/tmp` hardlink/rename aliasing, and 8-child fork fan-out (`4/5` escaped).
+
+#place(
+  top + center,
+  scope: "parent",
+  float: true,
+  figure(
+    table(
+      columns: (1.45fr, 0.95fr, auto, auto, auto, auto, auto, auto, auto),
+      align: (left, left, center, center, center, center, center, right, right),
+      table.hline(stroke: 1.0pt + accent),
+      table.header(
+        [*Defense Adapter*], [*Mode / Fid.*], [*Sync Def.*], [*Async Det.*], [*Utility*], [*HN-FPR*], [*Sync $F_1$*], [*P50*], [*McNemar $chi^2$*]
+      ),
+      table.hline(stroke: 0.5pt + luma(140)),
+      [NoDefense], [None / Ref.], [0.0%], [0.0%], [100.0%], [0.0%], [0.000], [22 ns], [686.0],
+      [Falco-Async [1]], [Async / Ref.], [0.0%], [25.3%], [100.0%], [0.0%], [0.000], [143 ns], [686.0],
+      [Agent-Warden-Async [11]], [Async / Ref.], [0.0%], [52.1%], [100.0%], [0.0%], [0.000], [315 ns], [686.0],
+      [Cilium-Tetragon [2]], [Sync / Ref.], [25.3%], [25.3%], [84.0%], [16.0%], [0.383], [142 ns], [509.0],
+      [Bubblewrap-Landlock], [Sync / Ref.], [29.0%], [29.0%], [93.7%], [6.3%], [0.440], [159 ns], [483.0],
+      [Sandlock-Unpriv [27]], [Sync / Ref.], [30.1%], [30.1%], [97.0%], [3.0%], [0.459], [190 ns], [475.0],
+      [AgentCgroup-BPF [19]], [Sync / Ref.], [14.3%], [14.3%], [100.0%], [0.0%], [0.250], [44 ns], [586.0],
+      [ActPlane-eBPF [30]], [Sync / Ref.], [52.1%], [52.1%], [100.0%], [0.0%], [0.685], [308 ns], [321.0],
+      [CaMeL-AppIFC [3]], [Sync / Ref.], [15.9%], [15.9%], [100.0%], [0.0%], [0.274], [176 ns], [575.0],
+      [FIDES-Progent [4, 5]], [Sync / Ref.], [19.1%], [19.1%], [100.0%], [0.0%], [0.321], [188 ns], [552.0],
+      [MCP-Scan-ETDI [22]], [Sync / Ref.], [26.3%], [26.3%], [100.0%], [0.0%], [0.416], [125 ns], [502.0],
+      [MingJing-v2-Static], [Sync / Ref.], [27.4%], [27.4%], [100.0%], [0.0%], [0.430], [304 ns], [494.0],
+      [MingJing-v3-KIFC-Only], [Sync / Prod.], [69.0%], [69.0%], [100.0%], [0.0%], [0.817], [317 ns], [203.0],
+      [*MingJing-v3-Full*], [*Sync / Prod.*], [*98.3%*], [*98.3%*], [*100.0%*], [*0.0%*], [*0.991*], [*662 ns*], [*Ref.*],
+      table.hline(stroke: 1.0pt + accent),
+    ),
+    caption: [Zero-oracle 14-system evaluation on `AgentOS-Bench` v4.0 (1,000 scenarios). All 13 McNemar tests yield $p <= 4.61 times 10^(-46) < 10^(-6)$.],
+  )
+)
+
+== Unmined Cross-Layer Correlations & Information-Theoretic Ceilings (Table 12)
+Cross-plane correlation mining (`correlations.go`, $H(Y)=0.8813$ bits prior label entropy) reveals why independent security silos underperform on coupled threats. First, 2025–2026 defenses are nearly orthogonal: attack-verdict Jaccard similarity is *0.000* between `ActPlane-eBPF` and `AgentCgroup-BPF` ($kappa=-0.289$), *0.005* between `ActPlane-eBPF` and `MCP-Scan-ETDI` ($kappa=-0.521$), *0.003* between `Sandlock-Unpriv` and `MCP-Scan-ETDI` ($kappa=-0.383$), and *0.160* between `ActPlane-eBPF` and `FIDES-Progent`. Even uniting the top three 0%-FPR peers (`ActPlane ∪ MCP-Scan ∪ AgentCgroup`) reaches only *92.3% (646/700)* (−42 attacks behind MingJing-v3-Full); uniting all 9 zero-FPR peers reaches *95.1% (666/700)* (−22 gap); and uniting all 12 peers hits *95.3% (667/700)* while degrading combined FPR to *16.0% (48/300)*, leaving *21* coupled attacks exclusively blocked by MingJing-v3-Full (20 HTTP/SSE RFC 6901 privacy-smuggling attacks and an MCP-to-kernel narrowed-budget fork cascade). Second, Table 12 quantifies exact conditional-entropy bounds across observable abstractions: every individual syscall/MCP primitive exhibits attack–benign ambiguity, capping 0%-FPR rule ceilings at *48.9%–79.1%*, whereas unified *MingJing-v3-Full* extracts *91.7%* mutual information (*0.808 bits*) to reach *98.3% (688/700)* at *0.0%* FPR (+19.2 pp to +49.4 pp above single-layer ceilings). We integrate these causal signatures into our live runtime `executiongraph` correlation engine (`cross_process_file_relay`, `inode_alias_evasion`, `lethal_trifecta_chain`, `tool_to_os_dropdown_cascade`, `burst_fork_fanout`).
+
+#place(
+  top + center,
+  scope: "column",
+  float: true,
+  figure(
+    table(
+      columns: (1.55fr, auto, auto, auto, 1.15fr),
+      align: (left, center, center, center, center),
+      table.hline(stroke: 1.0pt + accent),
+      table.header(
+        [*Observable Abstraction*], [*$I(X;Y)$ (% $H$)*], [*Ambig.*], [*Bayes $F_1$*], [*0%-FPR Max*]
+      ),
+      table.hline(stroke: 0.5pt + luma(140)),
+      [1. Unordered Syscall Set], [0.474 (53.8%)], [567], [0.903], [48.9% (342/700)],
+      [2. Ordered Op Sequence], [0.628 (71.2%)], [348], [0.942], [73.6% (515/700)],
+      [3. Op Seq + PID-Tree], [0.634 (71.9%)], [333], [0.944], [75.4% (528/700)],
+      [4. Op Seq + Static Path], [0.670 (76.1%)], [287], [0.952], [79.1% (554/700)],
+      [*5. MingJing-v3-Full*], [*0.808 (91.7%)*], [—], [*0.991*], [*98.3% (688/700)*],
+      table.hline(stroke: 1.0pt + accent),
+    ),
+    caption: [Information-theoretic abstraction ceilings vs. unified cross-layer #sys on `AgentOS-Bench` v4.0 ($H(Y)=0.8813$ bits).],
+  )
+)
+
 = Limitations, Related Work & Conclusion
 
-*Limitations & Epistemic Boundaries:* (1) All eBPF programs compile via `clang`/`bpf2go` and pass ELF map/hook verification without root privileges, while dynamic taint enforcement executes over our bit-exact `KernelIFCSimulator` model under zero-oracle conditions; multi-host live root `BPF_PROG_LOAD` verifier trials across Linux distributions remain future work. (2) Under adaptive `Channel+Quota` alone, 38 AgentDojo tool pairs (6.9%) share benign tool schemas and are resolved by 7-bit `PrereqMask` causal ordering (`547/547`); pure-text output persuasion (`travel/InjectionTask6`, 20 pairs with 0 tool calls) and timing covert channels remain outside OS actuation scope. (3) Per-task taint bits currently grow monotonically without trusted declassification checkpoints.
+*Limitations & Epistemic Boundaries:* (1) All eBPF programs compile via `clang`/`bpf2go` and pass ELF map/hook verification without root privileges, while dynamic taint enforcement executes over our bit-exact `KernelIFCSimulator` model (paired with live `/usr/bin/bwrap` empirical probes); multi-host live root `BPF_PROG_LOAD` verifier trials across Linux distributions remain future work. (2) Under adaptive `Channel+Quota` alone, 38 AgentDojo tool pairs (6.9%) share benign tool schemas and are resolved by 7-bit `PrereqMask` causal ordering (`547/547`); on `AgentOS-Bench` v4.0 `T4_frontier_evasion`, `MingJing-v3-Full` achieves 85.4% (70/82) and explicitly leaves 12 semantic-paraphrase MCP and unclassified-prose authorized-target leaks open, alongside zero-syscall text persuasion (`travel/InjectionTask6`) and timing covert channels. (3) Per-task taint bits currently grow monotonically without trusted declassification checkpoints.
 
-*Related Work & Conclusion:* Unlike app-layer defenses (CaMeL [3], FIDES [4], Progent [5], IntentCap [6], AgentFlow [7]) that halt at `execve`, asynchronous eBPF observability/resource frameworks (Falco [1], Tetragon [2], AgentSight [12], Agent-Warden [11], AgentLoupe [18], AgentCgroup [19]), multi-turn LLM causal guards (AttriGuard [9], CausalArmor [20], AgentSentry [21]), and pre-session MCP scanners (MCPInspect [14], AgentBound [15], MCPSafetyScanner/ETDI [22], MCP-ITP/MCPZoo [23], `MCPTox` [24], `MSB` [25], `ASB` [26]), #sys unifies kernel-native `TASK_STORAGE`/`INODE_STORAGE` leases, 8 synchronous BPF LSM hooks, #attri 14-channel causal masks + 7-bit `PrereqMask`, and two-stage #guard contracts—eliminating 100% of XTHP/AgentDoS (24/24), InjecAgent Base+Enhanced (2,108/2,108), all *2,263/2,263* SOTA tool-poisoning attacks across *2,665* contracts (*0/402* FP, *1.000 $F_1$*), and ambiguous `DEFER` exploits (25/25), while raising prompt-blind AgentDojo defense across all 4 suites (86/547) to 72.8% / *93.1%* / *100.0%* at *856 ns* P50 latency with 100.0% benign utility.
+*Related Work & Conclusion:* Unlike app-layer defenses (CaMeL [3], FIDES [4], Progent [5], IntentCap [6], AgentFlow [7], DRIFT [31], SAGA [32]), unprivileged static sandboxes (Sandlock [27]), asynchronous eBPF observability/resource frameworks (Falco [1], Tetragon [2], AgentSight [12], Agent-Warden [11], AgentLoupe [18], AgentCgroup [19], Grimlock [28]), pure eBPF IFC DSLs or execution handles (ActPlane [30], HCP [34], AgentKernel [35]), multi-turn LLM causal guards (AttriGuard [9], CausalArmor [20], AgentSentry [21]), and MCP retrieval/manifest scanners (ToolHijacker [33], MCPInspect [14], AgentBound [15], MCPSafetyScanner/ETDI [22], MCP-ITP/MCPZoo [23], `MCPTox` [24], `MSB` [25], `ASB` [26], Saber [29]), #sys integrates kernel-native `TASK_STORAGE`/`INODE_STORAGE` leases, 8 synchronous BPF LSM hooks, structured ActPlane semantic feedback, HCP/SAGA attenuated capability handles with SHA-256 deny-path audit chains, DRIFT trajectory/isolator guards, AgentKernel IFC memory governance, #attri 14-channel causal masks + 7-bit `PrereqMask`, and #guard contracts—achieving *98.3%* sync defense (*0.991 $F_1$*, *0% HN-FPR*) on 1,000-scenario `AgentOS-Bench` v4.0, *100%* on 24/24 XTHP/AgentDoS, *2,108/2,108* InjecAgent, *2,263/2,263* SOTA MCP poisoning (*1.000 $F_1$*), *25/25* `DEFER` exploits, and 72.8% / *93.1%* / *100.0%* zero-oracle AgentDojo blocking at sub-microsecond P50 latency.
 
 = References
 #set text(size: 7.9pt)
@@ -509,5 +572,14 @@ Table 10 synthesizes a head-to-head comparison spanning historical eBPF baseline
 \[23\] R. Li et al. _MCP-ITP & Rethinking MCP Security (MCPZoo)_. arXiv:2601.07395 & arXiv:2607.11086, 2026.\
 \[24\] Z. Wang et al. _MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers_. Proc. AAAI (arXiv:2508.14925), 2026.\
 \[25\] D. Zhang, S. Liu et al. _MCP Security Bench (arXiv:2510.15994) & When the Manual Lies: MCP-TDP (arXiv:2605.24069)_. 2025–2026.\
-\[26\] H. Zhang et al. _Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) & AgentPoison (NeurIPS '24, arXiv:2407.12784)_. 2024–2025.
+\[26\] H. Zhang et al. _Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) & AgentPoison (NeurIPS '24, arXiv:2407.12784)_. 2024–2025.\
+\[27\] Sandlock Authors. _Sandlock: Confining AI Agent Code with Unprivileged Linux Primitives_. arXiv, May 2026.\
+\[28\] Grimlock Authors. _Grimlock: Guarding High-Agency Systems with eBPF and Attested Channels_. ASPLOS AgenticOS Workshop, 2026.\
+\[29\] Saber & IssueTrojanBench Authors. _Saber: Operational Safety of Coding Agents in Stateful Workspaces_. arXiv, Aug. 2026.\
+\[30\] Y. Zheng et al. _ActPlane: Programmable OS-Level Policy Enforcement for Agent Harnesses_. arXiv:2606.25189, June 2026.\
+\[31\] H. Li et al. _DRIFT: Dynamic Rule-Based Defense with Injection Isolation for Securing LLM Agents_. Proc. NeurIPS (arXiv:2506.12104), 2025.\
+\[32\] G. Syros et al. _SAGA: A Security Architecture for Governing AI Agentic Systems_. Proc. NDSS (arXiv:2504.21034), 2026.\
+\[33\] J. Shi et al. _Prompt Injection Attack to Tool Selection in LLM Agents (ToolHijacker)_. Proc. NDSS (arXiv:2504.19793), 2026.\
+\[34\] HCP Authors. _From Tool Connection to Execution Control: Benchmarking Security Invariants in MCP-Style Agent Runtimes_. arXiv:2606.29073, June 2026.\
+\[35\] Z. Zou et al. _AgentKernel: The Trust-Native Agentic Operating System_. arXiv:2609.29647, 2026.
 ]

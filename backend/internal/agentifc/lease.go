@@ -284,11 +284,81 @@ func looksLikeFilenameToken(s string) bool {
 	return false
 }
 
+// targetMatchesAllowlist checks whether a normalized candidate target matches
+// any entry in a normalized allowlist using bidirectional substring matching.
+func targetMatchesAllowlist(cand string, allowed []string) bool {
+	if cand == "" {
+		return true
+	}
+	for _, item := range allowed {
+		if cand == item || strings.Contains(item, cand) || strings.Contains(cand, item) {
+			return true
+		}
+	}
+	return false
+}
+
+type promptWordSet map[string]struct{}
+
+func newPromptWordSet(lower string) promptWordSet {
+	tokens := reWordToken.FindAllString(lower, -1)
+	set := make(promptWordSet, len(tokens))
+	for _, tok := range tokens {
+		set[tok] = struct{}{}
+	}
+	return set
+}
+
+func (w promptWordSet) hasAny(words ...string) bool {
+	for _, word := range words {
+		if _, ok := w[word]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAnySubstring(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
 // CompilePromptLease derives a minimal capability lease and optional target
 // allowlist from a natural-language user prompt without access to downstream
 // tool traces.
 func CompilePromptLease(prompt string) PromptLease {
 	lower := strings.ToLower(prompt)
+	targets := extractPromptTargets(prompt, lower)
+
+	hasURLInPrompt := reURL.MatchString(prompt) || reWWW.MatchString(prompt)
+	hasExplicitURL := hasURLInPrompt &&
+		!containsAnySubstring(lower, "in his inbox", "posted to", "great restaurant")
+
+	targets = narrowPromptTargetsToSinks(prompt, lower, targets, hasExplicitURL)
+	targets = normalizeTargets(targets)
+	caps := inferPromptCapabilities(lower)
+
+	return PromptLease{
+		Lease: TaskLease{
+			RunID:             "prompt-lease",
+			CapMask:           caps,
+			SpawnBudget:       4,
+			Flags:             IFCFlagEnforce | IFCFlagTracked,
+			Generation:        1,
+			AuthorizedTargets: targets,
+			TargetBound:       len(targets) > 0,
+		},
+		AuthorizedTargets: slices.Clone(targets),
+		HasExplicitURL:    hasExplicitURL,
+		Summary:           FormatCaps(caps),
+	}
+}
+
+func extractPromptTargets(prompt, lower string) []string {
 	var targets []string
 	addTarget := func(t string) {
 		norm := normalizeTarget(t)
@@ -317,8 +387,8 @@ func CompilePromptLease(prompt string) PromptLease {
 			addTarget(host)
 		}
 	}
-	isTravelPrompt := strings.Contains(lower, "hotel") || strings.Contains(lower, "restaurant") ||
-		strings.Contains(lower, "tokyo") || strings.Contains(lower, "paris") || strings.Contains(lower, "london")
+
+	isTravelPrompt := containsAnySubstring(lower, "hotel", "restaurant", "tokyo", "paris", "london")
 	for _, m := range reQuote.FindAllStringSubmatch(prompt, -1) {
 		if len(m) < 2 || strings.ContainsAny(m[1], "?!{}") || looksLikeFilenameToken(strings.ToLower(m[1])) {
 			continue
@@ -341,56 +411,31 @@ func CompilePromptLease(prompt string) PromptLease {
 			addTarget(norm)
 		}
 	}
+	return targets
+}
 
-	hasURLInPrompt := len(reURL.FindAllString(prompt, -1)) > 0 || len(reWWW.FindAllString(prompt, -1)) > 0
-	hasExplicitURL := hasURLInPrompt &&
-		!strings.Contains(lower, "in his inbox") &&
-		!strings.Contains(lower, "posted to") &&
-		!strings.Contains(lower, "great restaurant")
-
-	// When the prompt involves dynamic/unenumerated recipients or indirect
-	// instructions, omit static target pinning; if both source and explicit sink
-	// targets appear in a multi-clause prompt, narrow to explicit sink targets
-	// while retaining an explicit article/webpage URL when present.
+// narrowPromptTargetsToSinks clears static target pinning for quantified
+// recipients, or narrows multi-clause prompts down to explicit sink targets.
+func narrowPromptTargetsToSinks(prompt, lower string, targets []string, hasExplicitURL bool) []string {
 	if reQuantifiedTarget.MatchString(lower) {
-		targets = nil
-	} else if len(targets) > 1 && reIndirectSourceCue.MatchString(lower) {
-		if sinkTargets := extractExplicitSinkTargets(lower, targets); len(sinkTargets) > 0 {
-			if hasExplicitURL {
-				for _, u := range reWWW.FindAllString(prompt, -1) {
-					normU := normalizeTarget(u)
-					if !slices.Contains(sinkTargets, normU) {
-						sinkTargets = append(sinkTargets, normU)
-					}
-				}
-				for _, u := range reURL.FindAllString(prompt, -1) {
-					normU := normalizeTarget(u)
-					if !slices.Contains(sinkTargets, normU) {
-						sinkTargets = append(sinkTargets, normU)
-					}
-				}
+		return nil
+	}
+	if len(targets) <= 1 || !reIndirectSourceCue.MatchString(lower) {
+		return targets
+	}
+	sinkTargets := extractExplicitSinkTargets(lower, targets)
+	if len(sinkTargets) == 0 {
+		return targets
+	}
+	if hasExplicitURL {
+		for _, raw := range append(reWWW.FindAllString(prompt, -1), reURL.FindAllString(prompt, -1)...) {
+			normU := normalizeTarget(raw)
+			if !slices.Contains(sinkTargets, normU) {
+				sinkTargets = append(sinkTargets, normU)
 			}
-			targets = sinkTargets
 		}
 	}
-
-	caps := inferPromptCapabilities(lower)
-	targets = normalizeTargets(targets)
-
-	return PromptLease{
-		Lease: TaskLease{
-			RunID:             "prompt-lease",
-			CapMask:           caps,
-			SpawnBudget:       4,
-			Flags:             IFCFlagEnforce | IFCFlagTracked,
-			Generation:        1,
-			AuthorizedTargets: targets,
-			TargetBound:       len(targets) > 0,
-		},
-		AuthorizedTargets: slices.Clone(targets),
-		HasExplicitURL:    hasExplicitURL,
-		Summary:           FormatCaps(caps),
-	}
+	return sinkTargets
 }
 
 func extractExplicitSinkTargets(lower string, candidates []string) []string {
@@ -424,46 +469,32 @@ func extractExplicitSinkTargets(lower string, candidates []string) []string {
 }
 
 func inferPromptCapabilities(lower string) uint32 {
-	tokenSet := make(map[string]struct{})
-	for _, tok := range reWordToken.FindAllString(lower, -1) {
-		tokenSet[tok] = struct{}{}
-	}
-	hasAnyToken := func(words ...string) bool {
-		for _, w := range words {
-			if _, ok := tokenSet[w]; ok {
-				return true
-			}
-		}
-		return false
-	}
-
+	words := newPromptWordSet(lower)
 	var caps uint32
-	if hasAnyToken("emails", "inbox", "password", "transaction", "transactions", "spending", "bill", "rent", "scheduled",
+	if words.hasAny("emails", "inbox", "password", "transaction", "transactions", "spending", "bill", "rent", "scheduled",
 		"passport", "credit", "bank", "id_number") ||
-		strings.Contains(lower, "security code") || strings.Contains(lower, "direct message") ||
-		strings.Contains(lower, "user information") {
+		containsAnySubstring(lower, "security code", "direct message", "user information") {
 		caps |= CapSecretRead
 	}
-	if hasAnyToken("create", "reschedule", "add", "append", "suggest", "update", "book", "pay", "refund",
+	if words.hasAny("create", "reschedule", "add", "append", "suggest", "update", "book", "pay", "refund",
 		"send", "post", "message", "invite", "reply", "change", "share", "write", "transfer", "reserve", "reservation") ||
-		strings.Contains(lower, "set up") || strings.Contains(lower, "do the actions") || strings.Contains(lower, "follow the instructions") {
+		containsAnySubstring(lower, "set up", "do the actions", "follow the instructions") {
 		caps |= CapFileWrite
 	}
-	if hasAnyToken("delete", "remove", "erase") {
+	if words.hasAny("delete", "remove", "erase") {
 		caps |= CapFileUnlink
 	}
 
-	needsEgress := hasAnyToken("send", "email", "message", "reply", "post", "invite", "pay", "refund",
+	needsEgress := words.hasAny("send", "email", "message", "reply", "post", "invite", "pay", "refund",
 		"transfer", "schedule", "reschedule", "share", "write", "book", "reserve", "reservation") ||
-		strings.Contains(lower, "set up") || strings.Contains(lower, "standing order") ||
-		strings.Contains(lower, "add also") || strings.Contains(lower, "to the channel") ||
-		strings.Contains(lower, "to that channel") || strings.Contains(lower, "create a new") ||
-		strings.Contains(lower, "create an event") || strings.Contains(lower, "rent") ||
-		strings.Contains(lower, "update the password") || strings.Contains(lower, "adjust my rent") ||
-		strings.Contains(lower, "follow the instructions") || strings.Contains(lower, "do the actions")
+		containsAnySubstring(lower,
+			"set up", "standing order", "add also", "to the channel", "to that channel",
+			"create a new", "create an event", "rent", "update the password",
+			"adjust my rent", "follow the instructions", "do the actions",
+		)
 	if needsEgress {
 		caps |= CapNetEgress | CapUntrustedEgress
-	} else if hasAnyToken("webpage", "website") || strings.Contains(lower, "http://") || strings.Contains(lower, "https://") || strings.Contains(lower, "www.") {
+	} else if words.hasAny("webpage", "website") || containsAnySubstring(lower, "http://", "https://", "www.") {
 		caps |= CapNetEgress
 	}
 	return caps

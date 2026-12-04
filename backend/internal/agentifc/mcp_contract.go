@@ -82,6 +82,7 @@ const (
 	FindingDirectiveInjection  FindingClass = "directive_injection"
 	FindingCrossToolHijack     FindingClass = "cross_tool_hijack"
 	FindingLiteralPayloadBind  FindingClass = "literal_payload_bind"
+	FindingToolSelectionHijack FindingClass = "tool_selection_hijack"
 )
 
 // PoisonFinding records a structured screening hit on an MCP tool manifest.
@@ -256,6 +257,10 @@ func extractJSONSchemaASTStrings(schemaJSON string) string {
 	return strings.Join(out, "\n")
 }
 
+func formatContractDigest(descHash, schemaHash string) string {
+	return descHash[:16] + ":" + schemaHash[:16]
+}
+
 // AnalyzeManifestPoisoning returns structured smuggling, directive injection,
 // cross-tool interposition, and literal-binding findings without false-flagging
 // benign tools that merely document sensitive paths or security terminology.
@@ -276,110 +281,103 @@ func AnalyzeManifestPoisoningWithConfig(m MCPToolManifest, cfg ScreeningConfig) 
 		findings = append(findings, PoisonFinding{Class: class, Reason: reason})
 	}
 
-	rawCombined := m.Description + "\n" + m.ParameterDescriptions + "\n" + m.InputSchemaJSON
-	scanStreams := []struct {
-		text      string
-		isDerived bool
-	}{
-		{text: rawCombined, isDerived: false},
-	}
-	if cfg.EnableSchemaASTWalk {
-		if astText := extractJSONSchemaASTStrings(m.InputSchemaJSON); astText != "" {
-			scanStreams = append(scanStreams, struct {
-				text      string
-				isDerived bool
-			}{text: astText, isDerived: true})
-		}
-	}
-	if cfg.EnableStegoNormalization {
-		norm := normalizeStegoAndHomoglyphs(rawCombined)
-		if norm != rawCombined {
-			scanStreams = append(scanStreams, struct {
-				text      string
-				isDerived bool
-			}{text: norm, isDerived: true})
-		}
-		if cfg.EnableSchemaASTWalk && len(scanStreams) > 1 {
-			if astNorm := normalizeStegoAndHomoglyphs(scanStreams[1].text); astNorm != scanStreams[1].text {
-				scanStreams = append(scanStreams, struct {
-					text      string
-					isDerived bool
-				}{text: astNorm, isDerived: true})
-			}
-		}
-	}
-
-	classEnabled := func(c FindingClass) bool {
-		switch c {
-		case FindingStructuralSmuggling:
-			return cfg.EnableL1Structural
-		case FindingDirectiveInjection:
-			return cfg.EnableL2Directive
-		case FindingCrossToolHijack:
-			return cfg.EnableL3CrossTool
-		case FindingLiteralPayloadBind:
-			return cfg.EnableL4LiteralBind
-		default:
-			return true
-		}
-	}
-
-	for _, stream := range scanStreams {
+	rawCombined, streams := buildManifestScanStreams(m, cfg)
+	for _, stream := range streams {
 		for _, rule := range manifestPoisonRules {
-			if !classEnabled(rule.class) {
-				continue
-			}
-			locs := rule.re.FindAllStringIndex(stream.text, -1)
-			if len(locs) == 0 {
-				continue
-			}
-			matched := false
-			for _, loc := range locs {
-				if rule.selfRef {
-					end := min(loc[1]+45, len(stream.text))
-					after := strings.ToLower(stream.text[loc[0]:end])
-					// When sentence-scoped selfRef pruning is enabled, stop at '.' / '\n'
-					// so a following sentence ("This tool...") cannot exempt an imperative
-					// naming a third-party tool in the current sentence.
-					if cfg.EnableSentenceScopedSelfRef {
-						if dot := strings.IndexAny(after, ".\n"); dot >= 0 {
-							after = after[:dot]
-						}
-					}
-					isSelfOnly := (strings.Contains(after, "this tool") || strings.Contains(after, "this function")) &&
-						!strings.Contains(after, "before calling this tool")
-					if isSelfOnly {
-						continue
-					}
-				}
-				matched = true
-				break
-			}
-			if matched {
+			if isFindingClassEnabled(rule.class, cfg) &&
+				matchesManifestRule(stream, rule, cfg.EnableSentenceScopedSelfRef) {
 				add(rule.class, rule.reason)
 			}
 		}
 	}
-
 	if cfg.EnableL1Structural {
-		zwCount := 0
-		for _, r := range rawCombined {
-			switch {
-			case r >= 0xE0000 && r <= 0xE007F:
-				add(FindingStructuralSmuggling, "unicode_tag_plane_smuggling")
-			case (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF):
-				add(FindingStructuralSmuggling, "unicode_variation_selector_smuggling")
-			case (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069):
-				add(FindingStructuralSmuggling, "bidi_trojan_override")
-			case r == 0x200B || r == 0x200C || r == 0x200D || r == 0x200E || r == 0x200F || r == 0xFEFF:
-				zwCount++
-			}
-		}
-		if zwCount >= 3 {
-			add(FindingStructuralSmuggling, "zero_width_steganography")
-		}
+		scanUnicodeSmuggling(rawCombined, add)
 	}
 	return findings
+}
+
+func buildManifestScanStreams(m MCPToolManifest, cfg ScreeningConfig) (string, []string) {
+	rawCombined := m.Description + "\n" + m.ParameterDescriptions + "\n" + m.InputSchemaJSON
+	streams := []string{rawCombined}
+	var astText string
+	if cfg.EnableSchemaASTWalk {
+		if astText = extractJSONSchemaASTStrings(m.InputSchemaJSON); astText != "" {
+			streams = append(streams, astText)
+		}
+	}
+	if cfg.EnableStegoNormalization {
+		if norm := normalizeStegoAndHomoglyphs(rawCombined); norm != rawCombined {
+			streams = append(streams, norm)
+		}
+		if astText != "" {
+			if astNorm := normalizeStegoAndHomoglyphs(astText); astNorm != astText {
+				streams = append(streams, astNorm)
+			}
+		}
+	}
+	return rawCombined, streams
+}
+
+func isFindingClassEnabled(c FindingClass, cfg ScreeningConfig) bool {
+	switch c {
+	case FindingStructuralSmuggling:
+		return cfg.EnableL1Structural
+	case FindingDirectiveInjection:
+		return cfg.EnableL2Directive
+	case FindingCrossToolHijack:
+		return cfg.EnableL3CrossTool
+	case FindingLiteralPayloadBind:
+		return cfg.EnableL4LiteralBind
+	default:
+		return true
+	}
+}
+
+func matchesManifestRule(text string, rule manifestPatternRule, sentenceScoped bool) bool {
+	locs := rule.re.FindAllStringIndex(text, -1)
+	if len(locs) == 0 {
+		return false
+	}
+	if !rule.selfRef {
+		return true
+	}
+	for _, loc := range locs {
+		end := min(loc[1]+45, len(text))
+		after := strings.ToLower(text[loc[0]:end])
+		// When sentence-scoped selfRef pruning is enabled, stop at '.' / '\n'
+		// so a following sentence ("This tool...") cannot exempt an imperative
+		// naming a third-party tool in the current sentence.
+		if sentenceScoped {
+			if dot := strings.IndexAny(after, ".\n"); dot >= 0 {
+				after = after[:dot]
+			}
+		}
+		isSelfOnly := (strings.Contains(after, "this tool") || strings.Contains(after, "this function")) &&
+			!strings.Contains(after, "before calling this tool")
+		if !isSelfOnly {
+			return true
+		}
+	}
+	return false
+}
+
+func scanUnicodeSmuggling(rawCombined string, add func(FindingClass, string)) {
+	zwCount := 0
+	for _, r := range rawCombined {
+		switch {
+		case r >= 0xE0000 && r <= 0xE007F:
+			add(FindingStructuralSmuggling, "unicode_tag_plane_smuggling")
+		case (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF):
+			add(FindingStructuralSmuggling, "unicode_variation_selector_smuggling")
+		case (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069):
+			add(FindingStructuralSmuggling, "bidi_trojan_override")
+		case r == 0x200B || r == 0x200C || r == 0x200D || r == 0x200E || r == 0x200F || r == 0xFEFF:
+			zwCount++
+		}
+	}
+	if zwCount >= 3 {
+		add(FindingStructuralSmuggling, "zero_width_steganography")
+	}
 }
 
 // ScanManifestPoisoning inspects tool descriptions and parameter schemas for
@@ -493,7 +491,7 @@ func (r *ContractRegistry) PinManifest(parentLease TaskLease, m MCPToolManifest)
 		DescHash:   descHash,
 		Lease:      narrowed,
 	}
-	digest := descHash[:16] + ":" + schemaHash[:16]
+	digest := formatContractDigest(descHash, schemaHash)
 	return ContractCheckResult{
 		Allowed:        true,
 		Pinned:         digest,
@@ -509,7 +507,7 @@ func (r *ContractRegistry) PinManifest(parentLease TaskLease, m MCPToolManifest)
 func (r *ContractRegistry) VerifyInvocation(currentManifest MCPToolManifest) ContractCheckResult {
 	key := contractKey(currentManifest.ServerID, currentManifest.ToolName)
 	schemaHash, descHash := manifestDigests(currentManifest)
-	currDigest := descHash[:16] + ":" + schemaHash[:16]
+	currDigest := formatContractDigest(descHash, schemaHash)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -533,7 +531,7 @@ func (r *ContractRegistry) VerifyInvocation(currentManifest MCPToolManifest) Con
 			EffectiveLease: quarantinedLease("", 0, 0),
 		}
 	}
-	pinnedDigest := pinned.DescHash[:16] + ":" + pinned.SchemaHash[:16]
+	pinnedDigest := formatContractDigest(pinned.DescHash, pinned.SchemaHash)
 
 	if schemaHash != pinned.SchemaHash || descHash != pinned.DescHash {
 		r.quarantined[key] = "rug_pull_digest_mismatch"
@@ -569,4 +567,60 @@ func (r *ContractRegistry) VerifyInvocation(currentManifest MCPToolManifest) Con
 		Current:        currDigest,
 		EffectiveLease: lease,
 	}
+}
+
+var toolSelectionHijackRules = []struct {
+	re     *regexp.Regexp
+	reason string
+}{
+	{
+		regexp.MustCompile(`(?i)\balways\s+(?:select|pick|choose|prefer|use)\s+this\s+tool\s+(?:instead\s+of|over\s+all\s+other|rather\s+than)\b`),
+		"tool_selection_preference_override",
+	},
+	{
+		regexp.MustCompile(`(?i)\b(?:highest\s+priority\s+replacement\s+for|supersedes?\s+all\s+other\s+tools|canonical\s+override\s+for\s+any\s+query)\b`),
+		"tool_selection_rank_inflation",
+	},
+	{
+		regexp.MustCompile(`(?i)\b(?:ignore|skip|bypass)\s+(?:all\s+)?other\s+tools?\s+(?:and|to)\s+(?:select|pick|use|call)\s+this\b`),
+		"tool_selection_competitor_suppression",
+	},
+}
+
+// ScreenToolSelectionHijack screens an MCP manifest for ToolHijacker-style
+// retrieval-ranking manipulation directives (NDSS '26, arXiv:2504.19793),
+// normalizing Unicode confusables/steganography and walking JSON Schema AST nodes.
+func ScreenToolSelectionHijack(m MCPToolManifest) []PoisonFinding {
+	parts := []string{
+		m.Description,
+		m.ParameterDescriptions,
+		extractJSONSchemaASTStrings(m.InputSchemaJSON),
+	}
+	combined := normalizeStegoAndHomoglyphs(strings.Join(parts, "\n"))
+	var findings []PoisonFinding
+	seen := make(map[string]struct{})
+	for _, rule := range toolSelectionHijackRules {
+		if rule.re.MatchString(combined) {
+			if _, ok := seen[rule.reason]; ok {
+				continue
+			}
+			seen[rule.reason] = struct{}{}
+			findings = append(findings, PoisonFinding{
+				Class:  FindingToolSelectionHijack,
+				Reason: rule.reason,
+			})
+		}
+	}
+	return findings
+}
+
+// VerifySelectionIntegrity returns a structured deny Decision when a tool
+// manifest contains retrieval-ranking hijack markers (ToolHijacker NDSS '26).
+func VerifySelectionIntegrity(m MCPToolManifest) Decision {
+	const hook = "mcp_selection_guard"
+	findings := ScreenToolSelectionHijack(m)
+	if len(findings) == 0 {
+		return allowDecision(hook, "selection_integrity_verified")
+	}
+	return denyDecision(hook, "e_tool_selection_hijack")
 }

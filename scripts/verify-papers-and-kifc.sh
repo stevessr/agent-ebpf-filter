@@ -154,6 +154,78 @@ assert sum(r["exploitBlocked"] for r in data["deferCategoryBreakdown"]) == 25
 print("Benchmark JSON invariants verified successfully.")
 PY
 
+echo "=== [2b/3] Verifying AgentOS-Bench v4.0 (Go Suite, Dataset Audit, External Converters & Invariants) ==="
+REPO_ROOT_DERIVED="$(cd "${PAPER_DIR}/../.." && pwd)"
+AGENTOS_SUMMARY_JSON="${REPO_ROOT_DERIVED}/reports/agentos-bench-v4/summary.json"
+(
+  cd "${REPO_ROOT_DERIVED}/backend"
+  go test -count=1 ./internal/agentosbench/... ./cmd/agentos-bench/... ./internal/executiongraph/...
+  go run ./cmd/agentos-bench --out-dir "${REPO_ROOT_DERIVED}/reports/agentos-bench-v4" >/dev/null
+)
+python3 "${REPO_ROOT_DERIVED}/benchmarks/agentos-bench/audit_dataset.py" --out "${REPO_ROOT_DERIVED}/reports/agentos-bench-v4/dataset_quality_audit.json"
+python3 "${REPO_ROOT_DERIVED}/benchmarks/agentos-bench/generate_visual_report.py" --out-dir "${REPO_ROOT_DERIVED}/reports/agentos-bench-v4" >/dev/null
+python3 -m unittest "${REPO_ROOT_DERIVED}/benchmarks/agentos-bench/converters/test_convert_external.py" "${REPO_ROOT_DERIVED}/benchmarks/agentos-bench/test_tooling.py"
+python3 - "${AGENTOS_SUMMARY_JSON}" "${REPO_ROOT_DERIVED}/reports/agentos-bench-v4/correlations.json" "${REPO_ROOT_DERIVED}/reports/agentos-bench-v4" <<'PY'
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    rep = json.load(fh)
+with open(sys.argv[2], "r", encoding="utf-8") as fh:
+    corr = json.load(fh)
+
+assert rep["benchmark"] == "AgentOS-Bench", rep["benchmark"]
+assert rep["version"] == "4.0.0", rep["version"]
+assert rep["zeroOracle"] is True, rep["zeroOracle"]
+assert rep["totalScenarios"] == 1000, rep["totalScenarios"]
+assert len(rep["adapters"]) == 14, len(rep["adapters"])
+
+by_name = {a["name"]: a for a in rep["adapters"]}
+mj = by_name["MingJing-v3-Full"]
+ov = mj["overall"]
+assert ov["attacks"] == 700 and ov["benign"] == 300 and ov["hardNegatives"] == 300, ov
+assert ov["tp"] == 688 and ov["fn"] == 12 and ov["fp"] == 0 and ov["hardNegFp"] == 0, ov
+assert len(mj["byTrack"]) == 8, len(mj["byTrack"])
+
+sig = rep.get("significance", [])
+assert len(sig) == 13, len(sig)
+assert all(s["significantAt1e6"] and s["onlyBaselineBlocked"] == 0 for s in sig), sig
+
+silos = {(p["adapterA"], p["adapterB"]): p for p in corr["siloOrthogonality"]}
+assert silos[("ActPlane-eBPF", "AgentCgroup-BPF")]["jaccard"] == 0.0
+assert silos[("ActPlane-eBPF", "MCP-Scan-ETDI")]["jaccard"] < 0.01
+comps = {c["label"]: c for c in corr["peerCompositions"]}
+best3 = next(c for k, c in comps.items() if k.startswith("Best-3-Way-ZeroFPR:"))
+assert best3["attacksBlocked"] == 646, best3
+all_peers = comps["All-12-Peers-Union"]
+assert all_peers["attacksBlocked"] == 667 and all_peers["combinedFp"] == 48 and len(all_peers["exclusiveToMingJing"]) == 21, all_peers
+assert [b["zeroFprMaxBlocked"] for b in corr["infoTheoreticBounds"]] == [342, 515, 528, 554, 688]
+
+v4_out = sys.argv[3]
+for svg_name in (
+    "silo_orthogonality_heatmap.svg",
+    "composition_gap_pareto.svg",
+    "info_theoretic_ceilings.svg",
+    "plane_coupling_matrix.svg",
+    "primitive_ambiguity_lift.svg",
+):
+    svg_path = os.path.join(v4_out, "charts", svg_name)
+    assert os.path.isfile(svg_path), f"Missing SVG chart: {svg_path}"
+    with open(svg_path, "r", encoding="utf-8") as fh:
+        root = ET.fromstring(fh.read())
+    assert root.tag.endswith("svg") and "viewBox" in root.attrib, svg_path
+
+html_path = os.path.join(v4_out, "visual_correlation_report.html")
+assert os.path.isfile(html_path), f"Missing HTML report: {html_path}"
+with open(html_path, "r", encoding="utf-8") as fh:
+    html_txt = fh.read()
+for marker in ("0.8813", "98.3%", "667/700", "79.1%"):
+    assert marker in html_txt, f"Missing marker {marker} in {html_path}"
+print("AgentOS-Bench v4.0, visual reports & cross-layer correlation invariants verified successfully.")
+PY
+
 echo "=== [3/3] Compiling & Comparing All 8 LaTeX + 8 Typst Manuscripts (16 PDFs) ==="
 for tool in pdflatex xelatex typst pdffonts pdftotext pdfinfo python3; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
@@ -186,7 +258,7 @@ papers = [
         "tex_pdf": "kifc_nextgen_en.pdf",
         "typ_file": "kifc_nextgen_en.typ",
         "typ_pdf": "kifc_nextgen_en_typst.pdf",
-        "keywords": ["MingJing-Aegis", "MingJing-KIFC", "LightAttri", "AgentDojo", "547", "93.1%", "100.0%", "2,108", "MCPTox", "ASB", "2,665"],
+        "keywords": ["MingJing-Aegis", "MingJing-KIFC", "LightAttri", "AgentDojo", "547", "93.1%", "100.0%", "2,108", "MCPTox", "ASB", "2,665", "AgentOS-Bench", "1,000", "98.3%", "688/700", "0.991", "0.8813", "79.1%", "95.3%"],
     },
     {
         "id": "kifc_nextgen_zh",
@@ -197,7 +269,7 @@ papers = [
         "tex_pdf": "kifc_nextgen_zh.pdf",
         "typ_file": "kifc_nextgen_zh.typ",
         "typ_pdf": "kifc_nextgen_zh_typst.pdf",
-        "keywords": ["明镜", "天宪", "MingJing-Aegis", "信息流控制", "智能体", "AgentDojo", "547", "93.1%", "100.0%", "2,108", "MCPTox", "ASB", "2,665"],
+        "keywords": ["明镜", "天宪", "MingJing-Aegis", "信息流控制", "智能体", "AgentDojo", "547", "93.1%", "100.0%", "2,108", "MCPTox", "ASB", "2,665", "AgentOS-Bench", "1,000", "98.3%", "688/700", "0.991", "0.8813", "79.1%", "95.3%"],
     },
     {
         "id": "mingjing_paper_en",
@@ -488,6 +560,8 @@ lines += [
     "- **Cross-Process XTHP & AgentDoS (`xthp_agentdos_traces.jsonl`, 40 workflows)**: `24/24 (100.0%)` attacks blocked, `16/16 (100.0%)` benign passed",
     "- **MCP-ContractGuard (`mcp_contracts_corpus.jsonl`, 50 contracts incl. 10 hard-negatives)**: `30/30` blocked, `0/20` false positives (`1.000 F1` vs `0.458 F1` keyword baseline)",
     "- **SOTA Multi-Benchmark Tool Poisoning (`MCPTox` AAAI '26 + `ASB` ICLR '25 + Protocol Drift: 2,665 contracts / 27 SHA-256 digests)**: Unified `2,263/2,263 (100.0%)` blocked (`1,348/1,348` MCPTox-Full, `485/485` MCPTox-Pure, `400/400` ASB + `16/16` PoT, `30/30` Protocol), `0/402` false positives (`1.000 F1` vs `0.611 F1` KW baseline & `0.908 F1` Stage-1 manifest-only `1,883/2,263 = 83.2%`), `51/51` ASB benign utility",
+    "- **AgentOS-Bench v4.0 (Zero-Oracle OS-Drop-Down Benchmark: 1,000 scenarios, 8 tracks, 14 defense architectures, 42 real MCPTox servers)**: `MingJing-v3-Full` achieves `98.3% (688/700)` sync defense (`0.991 F1`), `100.0% (300/300)` benign utility (`0.0%` hard-neg FPR), `85.4% (70/82)` non-saturated `T4_frontier_evasion`, and continuity-corrected McNemar `p <= 4.61e-46 < 1e-6` vs all 13 peers",
+    "- **Unmined Cross-Layer Correlations & Information-Theoretic Ceilings (`H(Y)=0.8813` bits)**: Peer silos exhibit near-zero Jaccard overlap (`0.000` ActPlane vs AgentCgroup, `0.005` ActPlane vs MCP-Scan); uniting all 12 peers yields only `95.3% (667/700)` at `16.0% (48/300)` FPR (`21` attacks exclusive to `MingJing-v3-Full`); single-layer 0%-FPR Bayes ceilings plateau at `48.9%–79.1%` vs `98.3%` (`91.7%` MI = `0.808` bits) for unified `MingJing-v3-Full`",
     f"- **Historical & SOTA Comparison Matrix**: `{len(bench_summary['historicalComparisons'])}` systems archived in `kifc_benchmark_summary.json`",
     f"- **TeX / Typst Quality Gates**: `0` LaTeX warnings, max Overfull `<= 4.0pt` (max observed: `{max(r['latex']['maxOverfullPt'] for r in results):.2f}pt`), `100%` bibliography coverage, `0` `\\%`/`xxxxx`/double-blind leaks, and `0` duplicate Typst captions",
 ]

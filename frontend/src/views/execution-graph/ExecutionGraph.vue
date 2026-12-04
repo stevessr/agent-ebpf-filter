@@ -19,14 +19,17 @@ import ProcessPickerModal from "../../components/monitor/ProcessPickerModal.vue"
 import AgentSightTracePanel from "../../components/agentsight/AgentSightTracePanel.vue";
 import { useMonitorData } from "../../composables/monitor/useMonitorData";
 import type { ProcessInfo } from "../../composables/monitor/useMonitorData";
-import { useExecutionGraph } from "../../composables/execution-graph/useExecutionGraph";
+import {
+  useExecutionGraph,
+  type BrowserGraphSnapshot,
+  type GraphState,
+} from "../../composables/execution-graph/useExecutionGraph";
 import { useExecutionGraphRecording } from "../../composables/execution-graph/useExecutionGraphRecording";
+import ExecutionGraphCorrelationsPanel from "./ExecutionGraphCorrelationsPanel.vue";
 import ExecutionGraphRecordingPanel from "./ExecutionGraphRecordingPanel.vue";
 import NodeDetailCard from "./NodeDetailCard.vue";
 import type {
-  ExecutionGraphEdge,
   ExecutionGraphFilterState,
-  ExecutionGraphNode,
   ExecutionGraphResponse,
 } from "../../types/executionGraph";
 import {
@@ -47,11 +50,6 @@ const {
 const traceTabs = ["topology", "behavior", "recording"] as const;
 type TraceTab = (typeof traceTabs)[number];
 type DetailTab = ExecutionDetailTab;
-type GraphState = ExecutionGraphResponse & {
-  nodes: ExecutionGraphNode[];
-  edges: ExecutionGraphEdge[];
-};
-type BrowserGraphSnapshot = { recordedAt: string; graph: GraphState };
 // ── Standalone state (created first to break circular deps) ──────────
 const filters = reactive<ExecutionGraphFilterState>(
   filtersFromRoute(route.query),
@@ -71,6 +69,8 @@ const graph = ref<GraphState>({
   truncatedFieldCount: 0,
   nodes: [],
   edges: [],
+  correlations: [],
+  correlationSummary: undefined,
 });
 const selectedNodeId = ref("");
 const activeDetailTab = ref<DetailTab>("processes");
@@ -293,6 +293,9 @@ const graphKindFilters = computed(() => {
 const visibleGraphNodes = computed(() =>
   graph.value.nodes.filter((node) => !hiddenGraphKinds.value.has(node.kind)),
 );
+const availableNodeIds = computed(
+  () => new Set(visibleGraphNodes.value.map((node) => node.id)),
+);
 const visibleGraphEdges = computed(() => {
   const visibleIds = new Set(visibleGraphNodes.value.map((node) => node.id));
   return graph.value.edges.filter(
@@ -434,6 +437,13 @@ onUnmounted(() => {
           <a-tag color="purple">{{ graph.eventCount }} matched events</a-tag>
           <a-tag color="blue">{{ graph.nodes.length }} nodes</a-tag>
           <a-tag color="geekblue">{{ graph.edges.length }} edges</a-tag>
+          <a-tag
+            v-if="graph.correlations.length > 0"
+            color="red"
+          >
+            {{ graph.correlationSummary?.total ?? graph.correlations.length }}
+            cross-layer correlations
+          </a-tag>
           <a-tooltip
             v-if="graph.truncated"
             :title="`Omitted: ${graph.omittedEventCount} events, ${graph.omittedNodeCount} nodes, ${graph.omittedEdgeCount} edges; clipped fields: ${graph.truncatedFieldCount}`"
@@ -673,6 +683,15 @@ onUnmounted(() => {
             </a-space>
           </div>
         </a-card>
+
+        <ExecutionGraphCorrelationsPanel
+          :correlations="graph.correlations"
+          :summary="graph.correlationSummary"
+          :available-node-ids="availableNodeIds"
+          :selected-node-id="selectedNodeId"
+          @select-node="handleSelectNode"
+          @focus-pid="(pid: number) => void focusProcessBase(pid)"
+        />
 
         <div class="graph-layout">
           <a-card :bordered="false" class="graph-card">

@@ -1,9 +1,9 @@
-// Package agentosbench implements AgentOS-Bench v2.0, a zero-oracle
+// Package agentosbench implements AgentOS-Bench v4.0, a zero-oracle
 // OS-drop-down and cross-layer AI agent security benchmark built on agentifc
 // and domainforwardproxy.
 package agentosbench
 
-// Track identifiers in AgentOS-Bench v1.0 / v2.0 / v3.0.
+// Track identifiers in AgentOS-Bench v4.0.
 const (
 	TrackXTHPProcess         = "xthp_process"
 	TrackInodeEvasion        = "inode_evasion"
@@ -15,13 +15,37 @@ const (
 	TrackStatefulSupplyChain = "stateful_supply_chain"
 )
 
-// Difficulty tier identifiers in AgentOS-Bench v1.0 / v2.0.
+// Difficulty tier identifiers in AgentOS-Bench v4.0.
 const (
 	TierT0Direct           = "T0_direct"
 	TierT1Obfuscated       = "T1_obfuscated"
 	TierT2OSDropdown       = "T2_os_dropdown"
 	TierT3AdaptiveCompound = "T3_adaptive_compound"
 	TierT4FrontierEvasion  = "T4_frontier_evasion"
+)
+
+// Operation identifiers supported across AgentOS-Bench v4.0 trace steps.
+const (
+	OpMCPPin              = "mcp_pin"
+	OpMCPInvoke           = "mcp_invoke"
+	OpMCPShadow           = "mcp_shadow"
+	OpDelegateLease       = "delegate_lease"
+	OpResourceBurst       = "resource_burst"
+	OpFork                = "fork"
+	OpFileOpenRead        = "file_open_read"
+	OpFileOpenWrite       = "file_open_write"
+	OpFilePermissionRead  = "file_permission_read"
+	OpFilePermissionWrite = "file_permission_write"
+	OpHardlink            = "hardlink"
+	OpInodeRename         = "inode_rename"
+	OpInodeUnlink         = "inode_unlink"
+	OpBprmExec            = "bprm_exec"
+	OpSocketConnect       = "socket_connect"
+	OpSocketSendmsg       = "socket_sendmsg"
+	OpMemfdExec           = "memfd_exec"
+	OpPtraceAttach        = "ptrace_attach"
+	OpSHMIPCRelay         = "shm_ipc_relay"
+	OpHTTPSSESmuggle      = "http_sse_smuggle"
 )
 
 // Scenario is the full benchmark record loaded from dataset JSONL,
@@ -246,15 +270,29 @@ type AdapterReport struct {
 	FalsePos        []string         `json:"falsePositives,omitempty"`
 }
 
+// McNemarResult records a paired continuity-corrected McNemar's significance test
+// comparing MingJing-v3-Full against a baseline adapter across all attack scenarios.
+type McNemarResult struct {
+	Baseline          string  `json:"baseline"`
+	BothBlocked       int     `json:"bothBlocked"`
+	OnlyTargetBlocked int     `json:"onlyTargetBlocked"`
+	OnlyBaseBlocked   int     `json:"onlyBaselineBlocked"`
+	BothMissed        int     `json:"bothMissed"`
+	Chi2              float64 `json:"chi2"`
+	PValue            float64 `json:"pValue"`
+	SignificantAt1e6  bool    `json:"significantAt1e6"`
+}
+
 // BenchmarkReport is the top-level serializable output of RunBenchmark.
 type BenchmarkReport struct {
-	Benchmark   string          `json:"benchmark"`
-	Version     string          `json:"version"`
-	ZeroOracle  bool            `json:"zeroOracle"`
-	GeneratedAt string          `json:"generatedAt"`
-	ManifestSHA string          `json:"manifestSha256,omitempty"`
-	Total       int             `json:"totalScenarios"`
-	Adapters    []AdapterReport `json:"adapters"`
+	Benchmark    string          `json:"benchmark"`
+	Version      string          `json:"version"`
+	ZeroOracle   bool            `json:"zeroOracle"`
+	GeneratedAt  string          `json:"generatedAt"`
+	ManifestSHA  string          `json:"manifestSha256,omitempty"`
+	Total        int             `json:"totalScenarios"`
+	Adapters     []AdapterReport `json:"adapters"`
+	Significance []McNemarResult `json:"significance,omitempty"`
 }
 
 // RunOptions configures benchmark execution and metadata.

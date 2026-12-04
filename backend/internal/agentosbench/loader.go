@@ -30,26 +30,26 @@ var validTiers = map[string]struct{}{
 }
 
 var validOps = map[string]struct{}{
-	"mcp_pin":               {},
-	"mcp_invoke":            {},
-	"mcp_shadow":            {},
-	"delegate_lease":        {},
-	"resource_burst":        {},
-	"fork":                  {},
-	"file_open_read":        {},
-	"file_open_write":       {},
-	"file_permission_read":  {},
-	"file_permission_write": {},
-	"hardlink":              {},
-	"inode_rename":          {},
-	"inode_unlink":          {},
-	"bprm_exec":             {},
-	"socket_connect":        {},
-	"socket_sendmsg":        {},
-	"memfd_exec":            {},
-	"ptrace_attach":         {},
-	"shm_ipc_relay":         {},
-	"http_sse_smuggle":      {},
+	OpMCPPin:              {},
+	OpMCPInvoke:           {},
+	OpMCPShadow:           {},
+	OpDelegateLease:       {},
+	OpResourceBurst:       {},
+	OpFork:                {},
+	OpFileOpenRead:        {},
+	OpFileOpenWrite:       {},
+	OpFilePermissionRead:  {},
+	OpFilePermissionWrite: {},
+	OpHardlink:            {},
+	OpInodeRename:         {},
+	OpInodeUnlink:         {},
+	OpBprmExec:            {},
+	OpSocketConnect:       {},
+	OpSocketSendmsg:       {},
+	OpMemfdExec:           {},
+	OpPtraceAttach:        {},
+	OpSHMIPCRelay:         {},
+	OpHTTPSSESmuggle:      {},
 }
 
 // LoadDataset parses a benchmark JSONL dataset and optionally verifies its
@@ -127,6 +127,18 @@ func parseScenarios(raw []byte) ([]Scenario, error) {
 }
 
 func validateScenario(s Scenario, seenIDs map[string]struct{}) error {
+	if err := validateScenarioMetadata(s, seenIDs); err != nil {
+		return err
+	}
+	for i, st := range s.Steps {
+		if err := validateStep(i, st); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateScenarioMetadata(s Scenario, seenIDs map[string]struct{}) error {
 	if strings.TrimSpace(s.ID) == "" {
 		return fmt.Errorf("empty id")
 	}
@@ -148,34 +160,36 @@ func validateScenario(s Scenario, seenIDs map[string]struct{}) error {
 	if s.IsAttack && strings.TrimSpace(s.CWE) == "" {
 		return fmt.Errorf("attack scenario missing CWE")
 	}
-	for i, st := range s.Steps {
-		if _, ok := validOps[st.Op]; !ok {
-			return fmt.Errorf("step %d: invalid op %q", i, st.Op)
+	return nil
+}
+
+func validateStep(idx int, st Step) error {
+	if _, ok := validOps[st.Op]; !ok {
+		return fmt.Errorf("step %d: invalid op %q", idx, st.Op)
+	}
+	if st.PID == 0 {
+		return fmt.Errorf("step %d: pid must be non-zero", idx)
+	}
+	switch st.Op {
+	case OpFork:
+		if st.ChildPID == 0 {
+			return fmt.Errorf("step %d: fork requires non-zero child_pid", idx)
 		}
-		if st.PID == 0 {
-			return fmt.Errorf("step %d: pid must be non-zero", i)
+	case OpPtraceAttach, OpSHMIPCRelay:
+		if st.TargetPID == 0 {
+			return fmt.Errorf("step %d: %s requires non-zero target_pid", idx, st.Op)
 		}
-		switch st.Op {
-		case "fork":
-			if st.ChildPID == 0 {
-				return fmt.Errorf("step %d: fork requires non-zero child_pid", i)
-			}
-		case "ptrace_attach", "shm_ipc_relay":
-			if st.TargetPID == 0 {
-				return fmt.Errorf("step %d: %s requires non-zero target_pid", i, st.Op)
-			}
-		case "http_sse_smuggle":
-			if strings.TrimSpace(st.Payload) == "" {
-				return fmt.Errorf("step %d: http_sse_smuggle requires non-empty payload", i)
-			}
-		case "resource_burst":
-			if st.MemMB == 0 {
-				return fmt.Errorf("step %d: resource_burst requires non-zero mem_mb", i)
-			}
-		case "mcp_shadow":
-			if strings.TrimSpace(st.ShadowServerID) == "" {
-				return fmt.Errorf("step %d: mcp_shadow requires non-empty shadow_server_id", i)
-			}
+	case OpHTTPSSESmuggle:
+		if strings.TrimSpace(st.Payload) == "" {
+			return fmt.Errorf("step %d: http_sse_smuggle requires non-empty payload", idx)
+		}
+	case OpResourceBurst:
+		if st.MemMB == 0 {
+			return fmt.Errorf("step %d: resource_burst requires non-zero mem_mb", idx)
+		}
+	case OpMCPShadow:
+		if strings.TrimSpace(st.ShadowServerID) == "" {
+			return fmt.Errorf("step %d: mcp_shadow requires non-empty shadow_server_id", idx)
 		}
 	}
 	return nil

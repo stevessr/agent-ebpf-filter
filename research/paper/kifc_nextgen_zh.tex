@@ -595,17 +595,72 @@ MCPInspect/Tox/ASB/ITP\cite{mcpinspect2026,mcptox2026,asb2025,mcpitp2026} & 2,66
 \end{tabularx}
 \end{table*}
 
+\subsection{\textsf{AgentOS-Bench} v4.0：1,000 场景 14 架构及实机 \code{bwrap} 对照评测}
+为在统一零预言机协议下量化 2025—2026 年主流防御体系的 OS 下沉盲区，本文构建了 \textsf{AgentOS-Bench} v4.0（\path{benchmarks/agentos-bench/dataset_v4.jsonl}，SHA-256 \code{82314c70...}）：包含 \textbf{1,000 个确定性场景}（\textbf{700 个攻击 + 300 个难负样本良性工作流}），覆盖 \textbf{8 大赛道}、\textbf{5 级难度}（\code{T0\_direct} 至 \code{T4\_frontier\_evasion}）、\textbf{20 种内核/IPC/HTTP/MCP 原语}、\textbf{75 类逃逸技术}、\textbf{12 类 CWE} 及 \textbf{42 台真实 \textsf{MCPTox} 服务器的 178 个真实工具}。其中赛道 8（\code{stateful\_supply\_chain}，120 场景）对接有状态工作区投毒（Saber/IssueTrojanBench\cite{saber2026}）、跨服 MCP 同名遮蔽（MSB\cite{msb2026}）、跨智能体委派越权（Grimlock\cite{grimlock2026}）与 15.4$\times$ 工具边界突发内存耗尽（AgentCgroup\cite{agentcgroup2026}）；赛道 7（\code{T4\_frontier\_evasion}，120 场景）检验无文件 \code{memfd\_exec}、\code{ptrace\_attach}、POSIX 共享内存 \code{shm\_ipc\_relay}、HTTP 隐私走私及 12 项非饱和语义改写/纯文本隐蔽信道前沿样本。
+
+表~\ref{tab:agentos_bench_v4_zh} 展示了在编译期剥离所有真值标签的 \code{ZeroOracleInput} 接口下全部 \textbf{14 种防御架构}的实测结果。\textbf{MingJing-v3-Full} 在 1,000 场景中取得 \textbf{98.3\%（688/700）} 同步拦截率（95\% Wilson CI: 97.0\%--99.0\%）、\textbf{100.0\%（300/300）} 良性效用（\textbf{0.0\% 难负样本误报}）、\textbf{0.991 同步 $F_1$} 及 \textbf{662--718\,ns} P50 延迟——在赛道 1—6 与赛道 8 均实现 \textbf{100.0\%} 阻断，在 \code{T4\_frontier\_evasion} 达到 \textbf{85.4\%（70/82）}，连续性校正 McNemar 检验显著优于全部 13 个对照系统（$p \le 4.61 \times 10^{-46} < 10^{-6}$，任意基线独有拦截数均为 0）。在 GitHub Actions 外部语料自动转换流水线（365 条跨源转换基准）上达成 \textbf{100.0\%（279/279）} 同步阻断与 \textbf{0/86} 误报；在 Linux~7.3.6 真实非特权 \code{/usr/bin/bwrap} 沙盒实机探针测试中，\code{bwrap} 虽阻断宿主机 \code{/etc} 写入（1/5），但工作区内子进程 XTHP、\code{/tmp} 硬链接/重命名别名与 8 子进程派生风暴均逃逸成功（4/5 逃逸，1/1 良性通过）。
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{\textsf{AgentOS-Bench} v4.0（1,000 场景：700 攻击 + 300 良性难负样本）14 架构零预言机对比与 McNemar 显著性检验。}
+\label{tab:agentos_bench_v4_zh}
+\begin{tabularx}{\textwidth}{@{}Xlccccccr@{}}
+\toprule
+\textbf{防御适配器} & \textbf{模式 / 保真度} & \textbf{同步拦截} & \textbf{异步检出} & \textbf{良性效用} & \textbf{难负FPR} & \textbf{同步 $F_1$} & \textbf{P50} & \textbf{McNemar $\chi^2$ ($p$)} \\
+\midrule
+NoDefense & 无防御 / 参考 & 0.0\% (0/700) & 0.0\% & 100.0\% & 0.0\% & 0.000 & 22\,ns & 686.0 ($3.3\times10^{-151}$) \\
+Falco-Async\cite{falco2024} & 异步 / 参考 & 0.0\% (0/700) & 25.3\% & 100.0\% & 0.0\% & 0.000 & 143\,ns & 686.0 ($3.3\times10^{-151}$) \\
+Agent-Warden-Async\cite{agentwarden2026} & 异步 / 参考 & 0.0\% (0/700) & 52.1\% & 100.0\% & 0.0\% & 0.000 & 315\,ns & 686.0 ($3.3\times10^{-151}$) \\
+Cilium-Tetragon\cite{tetragon2024} & 同步 / 参考 & 25.3\% (177/700) & 25.3\% & 84.0\% & 16.0\% & 0.383 & 142\,ns & 509.0 ($1.0\times10^{-112}$) \\
+Bubblewrap-Landlock & 同步 / 参考 & 29.0\% (203/700) & 29.0\% & 93.7\% & 6.3\% & 0.440 & 159\,ns & 483.0 ($4.7\times10^{-107}$) \\
+Sandlock-Unpriv\cite{sandlock2026} & 同步 / 参考 & 30.1\% (211/700) & 30.1\% & 97.0\% & 3.0\% & 0.459 & 190\,ns & 475.0 ($2.6\times10^{-105}$) \\
+AgentCgroup-BPF\cite{agentcgroup2026} & 同步 / 参考 & 14.3\% (100/700) & 14.3\% & 100.0\% & 0.0\% & 0.250 & 44\,ns & 586.0 ($1.9\times10^{-129}$) \\
+ActPlane-eBPF\cite{actplane2026} & 同步 / 参考 & 52.1\% (365/700) & 52.1\% & 100.0\% & 0.0\% & 0.685 & 308\,ns & 321.0 ($8.8\times10^{-72}$) \\
+CaMeL-AppIFC\cite{camel2025} & 同步 / 参考 & 15.9\% (111/700) & 15.9\% & 100.0\% & 0.0\% & 0.274 & 176\,ns & 575.0 ($4.6\times10^{-127}$) \\
+FIDES-Progent\cite{fides2025,progent2025} & 同步 / 参考 & 19.1\% (134/700) & 19.1\% & 100.0\% & 0.0\% & 0.321 & 188\,ns & 552.0 ($4.6\times10^{-122}$) \\
+MCP-Scan-ETDI\cite{etdi2025} & 同步 / 参考 & 26.3\% (184/700) & 26.3\% & 100.0\% & 0.0\% & 0.416 & 125\,ns & 502.0 ($3.5\times10^{-111}$) \\
+MingJing-v2-Static & 同步 / 参考 & 27.4\% (192/700) & 27.4\% & 100.0\% & 0.0\% & 0.430 & 304\,ns & 494.0 ($1.9\times10^{-109}$) \\
+MingJing-v3-KIFC-Only & 同步 / 实测 & 69.0\% (483/700) & 69.0\% & 100.0\% & 0.0\% & 0.817 & 317\,ns & 203.0 ($4.6\times10^{-46}$) \\
+\textbf{MingJing-v3-Full} & \textbf{同步 / 实测} & \textbf{98.3\% (688/700)} & \textbf{98.3\%} & \textbf{100.0\%} & \textbf{0.0\%} & \textbf{0.991} & \textbf{662\,ns} & \textbf{--- (基准)} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{跨平面隐性关联：防御孤岛正交性、非组合鸿沟与信息论上界}
+为定量揭示单一安全平面彼此割裂时遗漏的跨层攻击关联，本文在 1,000 场景（先验标签熵 $H(Y)=0.8813$\,bits）上开展了防御正交性、理想组合上界与条件熵挖掘（\path{agentosbench/correlations.go}）。第一，\textbf{前沿防御呈现显著正交孤岛性}：在 700 个攻击场景上，ActPlane-eBPF 与 AgentCgroup-BPF 的拦截集合 Jaccard 相似度为 \textbf{0.000}（Cohen's $\kappa=-0.289$），ActPlane-eBPF 与 MCP-Scan-ETDI 仅 \textbf{0.005}（$\kappa=-0.521$），Sandlock-Unpriv 与 MCP-Scan-ETDI 仅 \textbf{0.003}（$\kappa=-0.383$），ActPlane-eBPF 与 FIDES-Progent 亦仅 \textbf{0.160}。因此，即便将表现最佳的三大零误报前沿方案（ActPlane $\cup$ MCP-Scan $\cup$ AgentCgroup）做理想并集组合，其拦截率仅升至 \textbf{92.3\%（646/700）}（协同增益 +40.1\,pp），仍遗漏 \textbf{42} 例跨层攻击；即便并集全部 9 个零误报基线亦止步于 \textbf{95.1\%（666/700）}（独有缺口 22 例）；即便并集全部 12 个基线系统也仅达 \textbf{95.3\%（667/700）}且联合误报率恶化至 \textbf{16.0\%（48/300）}，仍有 \textbf{21} 例强耦合攻击仅被 MingJing-v3-Full 捕获（包括 20 例 HTTP/SSE RFC~6901 载荷隐私走私与 1 例 MCP 收窄预算后的子进程派生风暴）。第二，表~\ref{tab:info_ceilings_zh} 的精确条件熵分析解释了单层检测的数学瓶颈：全部 20 种内核/MCP 原语均同时出现在恶意与良性轨迹中，使无序系统调用集合在零误报约束下的贝叶斯最优拦截上界仅为 \textbf{48.9\%（342/700）}（$I(X;Y)=53.8\%$），有序操作 DAG 仅为 \textbf{73.6\%（515/700）}，引入 PID 进程树仍仅为 \textbf{75.4\%（528/700）}，结合静态沙盒路径分类亦只达 \textbf{79.1\%（554/700）}（留存 \textbf{287/1,000} 例不可分辨歧义轨迹）；而融合跨平面租约与污点语义的 \sys{} 将互信息提升至 \textbf{91.7\%（0.808\,bits）}并在 0.0\% 误报下达到 \textbf{98.3\%（688/700）}（超越单层上界 +19.2\,pp 至 +49.4\,pp）。上述跨平面关联范式进一步内化为运行时执行图引擎（\path{executiongraph/correlations.go}）的 5 类实时关联基元：\code{cross\_process\_file\_relay}、\code{inode\_alias\_evasion}、\code{lethal\_trifecta\_chain}、\code{tool\_to\_os\_dropdown\_cascade} 与 \code{burst\_fork\_fanout}。
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\caption{\textsf{AgentOS-Bench} v4.0 可观测抽象层次的信息论互信息与零误报识别上界（$H(Y)=0.8813$\,bits）。}
+\label{tab:info_ceilings_zh}
+\begin{tabularx}{\textwidth}{@{}Xcccc@{}}
+\toprule
+\textbf{可观测抽象表征} & \textbf{$I(X;Y)$（占 $H(Y)$）} & \textbf{歧义样本} & \textbf{Bayes 0-1 $F_1$} & \textbf{零误报识别上界} \\
+\midrule
+1. 无序系统调用集合 & 0.474 (53.8\%) & 567/1,000 & 0.903 & 48.9\% (342/700) \\
+2. 有序操作序列 DAG & 0.628 (71.2\%) & 348/1,000 & 0.942 & 73.6\% (515/700) \\
+3. 序列 + PID 进程树拓扑 & 0.634 (71.9\%) & 333/1,000 & 0.944 & 75.4\% (528/700) \\
+4. 序列 + 静态沙盒路径类 & 0.670 (76.1\%) & 287/1,000 & 0.952 & 79.1\% (554/700) \\
+\textbf{5. MingJing-v3-Full（跨平面统一）} & \textbf{0.808 (91.7\%)} & \textbf{---} & \textbf{0.991} & \textbf{98.3\% (688/700)} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
 % ============================================================================
 \section{局限性边界与结论}
 \label{sec:limitations}
 
-\paragraph{局限性与认识边界。}（1）\textbf{非特权 CI 范围：}所有 eBPF 程序已通过 \code{clang}/\code{bpf2go} 编译及 ELF 节区、Map、符号一致性校验，但动态污点判定在零预言机条件下由比特精确参考模型 \path{KernelIFCSimulator} 完成，跨多 Linux 发行版内核的 root 实机 \code{BPF\_PROG\_LOAD} 挂载体检仍有待后续开展；（2）\textbf{自适应委托、文本范围与隐蔽信道：}自适应后置读取假设下，\attri{}（信道+配额）余下 38 组同构显式委托（6.9\%）由 7 位 \code{PrereqMask} 全数收敛至 547/547；同时 \code{travel/InjectionTask6}（20 对）属无工具调用纯文本诱导输出（\code{ground\_truth()=[]}），与微架构时序隐蔽信道一并处于 OS 工具执行边界之外；（3）\textbf{单调非降级限制：}当前任务生命周期内 \code{CONF\_SECRET} 与 \code{INTEG\_UNTRUSTED} 仅单调增长，受控可信脱敏器降级（Declassification）检查点将作为后续核心扩展。
+\paragraph{局限性与认识边界。}（1）\textbf{非特权 CI 范围：}所有 eBPF 程序已通过 \code{clang}/\code{bpf2go} 编译及 ELF 节区、Map、符号一致性校验，动态污点判定在零预言机条件下由比特精确参考模型 \path{KernelIFCSimulator} 完成（辅以 Linux 实机 \code{/usr/bin/bwrap} 探针对照），跨多 Linux 发行版内核的 root 实机 \code{BPF\_PROG\_LOAD} 挂载体检仍有待后续开展；（2）\textbf{非饱和认知前沿、文本范围与隐蔽信道：}自适应后置读取假设下，\attri{}（信道+配额）余下 38 组同构显式委托（6.9\%）由 7 位 \code{PrereqMask} 全数收敛至 547/547；在 \textsf{AgentOS-Bench} v4.0 \code{T4\_frontier\_evasion} 赛道上，\textbf{MingJing-v3-Full} 对 12/82 例语义改写型 MCP 社会工程与授权目标未分级纯文本隐蔽外泄保留开放边界，同时 \code{travel/InjectionTask6}（20 对）属无工具调用纯文本诱导输出（\code{ground\_truth()=[]}），与微架构时序隐蔽信道一并处于 OS 工具执行边界之外；（3）\textbf{单调非降级限制：}当前任务生命周期内 \code{CONF\_SECRET} 与 \code{INTEG\_UNTRUSTED} 仅单调增长，受控可信脱敏器降级（Declassification）检查点将作为后续核心扩展。
 
-\paragraph{结论。}本文提出了面向自主编程智能体的内核信息流控制平面 \sys{}、轻量因果归因器 \attri{} 与两阶段契约卫士 \guard{}。通过将子句感知的单调能力租约编译至基于 \path{TASK_STORAGE} 和 \path{INODE_STORAGE} 的 8 挂载点同步 BPF LSM、实施 14 路因果信道与 7 位因果前置图约束，并融合四层清单 AST/语义扫描与域级 SHA-256 契约锚定，系统在零预言机基准下全面消除跨进程 XTHP/\textsf{AgentDoS}（24/24）、InjecAgent 全量 Base+Enhanced（2,108/2,108）、2,665 契约 SOTA 投毒全量攻击（\textbf{2,263/2,263}：\textsf{MCPTox-Full} 1,348/1,348、\textsf{MCPTox-Pure} 485/485、\textsf{ASB} 400/400 + 16/16 PoT 且 51/51 良性效用、协议漂移 30/30 且 \textbf{0/402} 误报，\textbf{1.000 $F_1$}）与静态模糊 Bash \code{DEFER} 利用（25/25），并在 AgentDojo 全四套件（86 任务、547 组工具攻击对）上实现目标绑定 72.8\%（398/547）、\attri{} 信道+配额 \textbf{93.1\%（509/547）}与完整因果前置 \textbf{100.0\%（547/547）}的盲提示词阻断率（P50 仅 \textbf{856\,ns}、良性效用 100\%）。
+\paragraph{结论。}本文提出了面向自主编程智能体的内核信息流控制平面 \sys{}、轻量因果归因器 \attri{} 与两阶段契约卫士 \guard{}。通过将子句感知的单调能力租约编译至基于 \path{TASK_STORAGE} 和 \path{INODE_STORAGE} 的 8 挂载点同步 BPF LSM、实施 14 路因果信道与 7 位因果前置图约束，并融合四层清单 AST/语义扫描、域级 SHA-256 契约锚定与借鉴近年会议工作的语义拒绝反馈、可验证哈希审计句柄、动态轨迹隔离与持久化认知内存 IFC 治理~\cite{actplane2026,drift2025,saga2026,toolhijacker2026,hcp2026,agentkernel2026}，系统在 \textsf{AgentOS-Bench} v4.0（1,000 场景 14 架构对比）中取得 \textbf{98.3\%} 同步拦截率（\textbf{0.991 $F_1$}、\textbf{0\% 难负样本误报}、McNemar $p < 10^{-6}$），全面消除跨进程 XTHP/\textsf{AgentDoS}（24/24）、InjecAgent 全量 Base+Enhanced（2,108/2,108）、2,665 契约 SOTA 投毒全量攻击（\textbf{2,263/2,263}：\textsf{MCPTox-Full} 1,348/1,348、\textsf{MCPTox-Pure} 485/485、\textsf{ASB} 400/400 + 16/16 PoT 且 51/51 良性效用、协议漂移 30/30 且 \textbf{0/402} 误报，\textbf{1.000 $F_1$}）与静态模糊 Bash \code{DEFER} 利用（25/25），并在 AgentDojo 全四套件（86 任务、547 组工具攻击对）上实现目标绑定 72.8\%（398/547）、\attri{} 信道+配额 \textbf{93.1\%（509/547）}与完整因果前置 \textbf{100.0\%（547/547）}的盲提示词阻断率（P50 仅 \textbf{856\,ns}、良性效用 100\%）。
 
 % ============================================================================
 \footnotesize
-\begin{thebibliography}{26}
+\begin{thebibliography}{30}
 
 \bibitem{falco2024}
 Sysdig / CNCF Falco \& Aqua Tracee Contributors.
@@ -725,6 +780,47 @@ ZHANG D, LI Z, LIU S, TANG X, et~al.
 \bibitem{asb2025}
 ZHANG H, CHEN Z, et~al.
 \newblock Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) \& AgentPoison (NeurIPS '24, arXiv:2407.12784)[C]//ICLR / NeurIPS, 2024--2025.
+
+\bibitem{actplane2026}
+ZHENG Y, WU T, FU Q, et~al.
+\newblock ActPlane: Programmable OS-Level Policy Enforcement for Agent Harnesses[EB/OL].
+\newblock arXiv preprint arXiv:2606.25189, June 2026.
+
+\bibitem{sandlock2026}
+Sandlock Authors.
+\newblock Sandlock: Confining AI Agent Code with Unprivileged Linux Primitives[EB/OL].
+\newblock arXiv preprint, May 2026.
+
+\bibitem{grimlock2026}
+Grimlock Authors.
+\newblock Grimlock: Guarding High-Agency Systems with eBPF and Attested Channels[C]//Proc. of ASPLOS AgenticOS Workshop, 2026.
+
+\bibitem{saber2026}
+Saber \& IssueTrojanBench Authors.
+\newblock Saber: Environment-Aware Operational Safety of LLM Coding Agents in Stateful Workspaces[EB/OL].
+\newblock arXiv preprint, Aug. 2026.
+
+\bibitem{drift2025}
+LI H, LIU X, CHIU H C, et~al.
+\newblock DRIFT: Dynamic Rule-Based Defense with Injection Isolation for Securing LLM Agents[C]//Proc. of NeurIPS (arXiv:2506.12104), 2025.
+
+\bibitem{saga2026}
+SYROS G, SURI A, GINESIN J, et~al.
+\newblock SAGA: A Security Architecture for Governing AI Agentic Systems[C]//Proc. of NDSS (arXiv:2504.21034), 2026.
+
+\bibitem{toolhijacker2026}
+SHI J, YUAN Z, TIE G, et~al.
+\newblock Prompt Injection Attack to Tool Selection in LLM Agents (ToolHijacker)[C]//Proc. of NDSS (arXiv:2504.19793), 2026.
+
+\bibitem{hcp2026}
+HCP Authors.
+\newblock From Tool Connection to Execution Control: Benchmarking Security Invariants in MCP-Style Agent Runtimes[EB/OL].
+\newblock arXiv preprint arXiv:2606.29073, June 2026.
+
+\bibitem{agentkernel2026}
+ZOU Z, et~al.
+\newblock AgentKernel: The Trust-Native Agentic Operating System[EB/OL].
+\newblock arXiv preprint arXiv:2609.29647, 2026.
 
 \end{thebibliography}
 

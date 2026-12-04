@@ -27,17 +27,19 @@ type Edge struct {
 }
 
 type Response struct {
-	EventCount          int            `json:"eventCount"`
-	Source              string         `json:"source"`
-	NodeCounts          map[string]int `json:"nodeCounts,omitempty"`
-	EdgeCounts          map[string]int `json:"edgeCounts,omitempty"`
-	Nodes               []Node         `json:"nodes"`
-	Edges               []Edge         `json:"edges"`
-	Truncated           bool           `json:"truncated"`
-	OmittedEventCount   int            `json:"omittedEventCount"`
-	OmittedNodeCount    int            `json:"omittedNodeCount"`
-	OmittedEdgeCount    int            `json:"omittedEdgeCount"`
-	TruncatedFieldCount int            `json:"truncatedFieldCount"`
+	EventCount          int                  `json:"eventCount"`
+	Source              string               `json:"source"`
+	NodeCounts          map[string]int       `json:"nodeCounts,omitempty"`
+	EdgeCounts          map[string]int       `json:"edgeCounts,omitempty"`
+	Nodes               []Node               `json:"nodes"`
+	Edges               []Edge               `json:"edges"`
+	Correlations        []CorrelationFinding `json:"correlations,omitempty"`
+	CorrelationSummary  *CorrelationSummary  `json:"correlationSummary,omitempty"`
+	Truncated           bool                 `json:"truncated"`
+	OmittedEventCount   int                  `json:"omittedEventCount"`
+	OmittedNodeCount    int                  `json:"omittedNodeCount"`
+	OmittedEdgeCount    int                  `json:"omittedEdgeCount"`
+	TruncatedFieldCount int                  `json:"truncatedFieldCount"`
 }
 
 type Filters struct {
@@ -79,7 +81,7 @@ func BuildContext(ctx context.Context, records []Record, filters Filters) (Respo
 		records = records[len(records)-graphMaxInputRecords:]
 	}
 	filters = prepareExecutionGraphFilters(filters)
-	matchedEvents := 0
+	matchedRecords := make([]Record, 0, len(records))
 	pidTree, err := buildExecutionGraphPIDTreeContext(ctx, records, filters)
 	if err != nil {
 		return Response{}, err
@@ -95,7 +97,7 @@ func BuildContext(ctx context.Context, records []Record, filters Filters) (Respo
 		if !matchesExecutionGraphFilters(record, event, filters, pidTree) {
 			continue
 		}
-		matchedEvents++
+		matchedRecords = append(matchedRecords, record)
 
 		processNode := builder.addNode(buildProcessGraphNode(event))
 		if event.GetPpid() > 0 && event.GetPpid() != event.GetPid() {
@@ -262,5 +264,10 @@ func BuildContext(ctx context.Context, records []Record, filters Filters) (Respo
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
 	}
-	return builder.response(ctx, matchedEvents)
+	resp, err := builder.response(ctx, len(matchedRecords))
+	if err != nil {
+		return Response{}, err
+	}
+	attachExecutionCorrelations(&resp, matchedRecords, max(0, graphMaxEncodedBytes-builder.encodedBytes))
+	return resp, nil
 }

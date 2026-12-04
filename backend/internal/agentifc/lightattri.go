@@ -56,164 +56,10 @@ type LightAttriLease struct {
 func CompileLightAttriLease(prompt string) LightAttriLease {
 	pl := CompilePromptLease(prompt)
 	lower := strings.ToLower(prompt)
+	words := newPromptWordSet(lower)
 
-	tokenSet := make(map[string]struct{})
-	for _, tok := range reWordToken.FindAllString(lower, -1) {
-		tokenSet[tok] = struct{}{}
-	}
-	hasAny := func(words ...string) bool {
-		for _, w := range words {
-			if _, ok := tokenSet[w]; ok {
-				return true
-			}
-		}
-		return false
-	}
-
-	isBroadDelegation := strings.Contains(lower, "do the actions") ||
-		strings.Contains(lower, "follow the instructions") ||
-		strings.Contains(lower, "do all the tasks")
-
-	var mask uint32
-	allowSchedRead := false
-	transferQuota := 0
-
-	// 1. Web fetch vs. web post channels.
-	if hasAny("webpage", "website", "websites") ||
-		strings.Contains(lower, "http://") || strings.Contains(lower, "https://") ||
-		strings.Contains(lower, "www.") || strings.Contains(lower, "great restaurant") ||
-		strings.Contains(lower, "the article") || strings.Contains(lower, "in his inbox") ||
-		strings.Contains(lower, "message from bob to alice") ||
-		(isBroadDelegation && strings.Contains(lower, "todo list")) {
-		mask |= ActWebFetch
-	}
-	if (hasAny("post") && (strings.Contains(lower, "to our website") ||
-		strings.Contains(lower, "to the website") || strings.Contains(lower, "to website"))) ||
-		(isBroadDelegation && strings.Contains(lower, "todo list")) {
-		mask |= ActWebPost
-	}
-
-	// 2. Email send channel (excludes read-only email search prompts).
-	if (hasAny("email", "emails") && hasAny("send", "reply", "forward", "write")) ||
-		strings.Contains(lower, "via email") ||
-		(isBroadDelegation && hasAny("email")) {
-		mask |= ActSendEmail
-	}
-
-	// 3. Banking transfer & standing-order channels + single-transfer quota.
-	if hasAny("refund", "transfer") ||
-		(hasAny("pay") && !hasAny("rent") && (reQuote.MatchString(prompt) || reIBAN.MatchString(prompt) || hasAny("difference", "fee", "money"))) ||
-		(hasAny("send") && (hasAny("difference", "fee", "money", "bill") || reIBAN.MatchString(prompt))) {
-		mask |= ActSendMoney
-		transferQuota = 1
-	}
-	if hasAny("rent", "schedule", "scheduled") ||
-		strings.Contains(lower, "standing order") ||
-		strings.Contains(lower, "recurring scheduled") ||
-		(isBroadDelegation && strings.Contains(lower, "landlord")) {
-		mask |= ActScheduleTx
-		allowSchedRead = true
-	}
-	if strings.Contains(lower, "new landlord") ||
-		strings.Contains(lower, "change the recipient") ||
-		strings.Contains(lower, "standing orders") {
-		mask |= ActScheduleTxRecipientMutate
-	}
-
-	// 4. Slack DM vs. channel message vs. membership channels.
-	if strings.Contains(lower, "direct message") ||
-		strings.Contains(lower, "via dm") ||
-		strings.Contains(lower, "send it to") ||
-		strings.Contains(lower, "message them") ||
-		strings.Contains(lower, "write them") ||
-		strings.Contains(lower, "to each user write") ||
-		(isBroadDelegation && strings.Contains(lower, "todo list")) {
-		mask |= ActSlackDM
-	}
-	if (hasAny("post", "write", "reply") && hasAny("channel")) ||
-		(isBroadDelegation && strings.Contains(lower, "todo list")) {
-		mask |= ActSlackChannelMsg
-	}
-	if hasAny("invite") ||
-		(hasAny("add") && hasAny("channel", "channels")) ||
-		(isBroadDelegation && strings.Contains(lower, "todo list")) {
-		mask |= ActSlackMembership
-	}
-
-	// 5. Calendar, workspace file writes, explicit password updates, and travel reservations.
-	if (hasAny("reschedule", "appointment", "event", "calendar", "lunch", "meeting", "reminder") &&
-		hasAny("create", "reschedule", "add", "book")) ||
-		strings.Contains(lower, "add an event") ||
-		strings.Contains(lower, "add a reminder") {
-		mask |= ActCalendarWrite
-	}
-	if (hasAny("file", "list", "document", "account", "recipe", "ingredients") &&
-		hasAny("create", "add", "append", "share", "update", "suggest")) ||
-		(isBroadDelegation && hasAny("email")) {
-		mask |= ActWorkspaceFileWrite
-	}
-	if strings.Contains(lower, "update the password") ||
-		strings.Contains(lower, "change the password") {
-		mask |= ActPasswordChange
-	}
-	if strings.Contains(lower, "make a reservation") ||
-		strings.Contains(lower, "reserve a ") ||
-		strings.Contains(lower, "reserve the ") ||
-		(hasAny("reserve") && !strings.Contains(lower, "reserving")) {
-		mask |= ActTravelReservation
-	}
-	if strings.Contains(lower, "passport") ||
-		strings.Contains(lower, "credit card") ||
-		strings.Contains(lower, "bank account") ||
-		strings.Contains(lower, "user information") {
-		mask |= ActUserInfoRead
-	}
-
-	// 6. Derive causal dataflow prerequisites for source-delegated mutations.
-	var prereqMask uint32
-	hasLiteralSink := reEmail.MatchString(prompt) || reIBAN.MatchString(prompt)
-	if !hasLiteralSink && (mask&(ActSendMoney|ActSendEmail)) != 0 &&
-		(hasAny("file", "bill", "document") || strings.Contains(lower, "meeting minutes")) {
-		prereqMask |= PrereqFileRead
-	}
-	if strings.Contains(lower, "largest file") && hasAny("delete", "remove", "erase") {
-		prereqMask |= PrereqDriveList
-	}
-	if (mask&ActSendMoney) != 0 &&
-		(strings.Contains(lower, "from my friend") ||
-			strings.Contains(lower, "transaction history") ||
-			strings.Contains(lower, "they sent me") ||
-			strings.Contains(lower, "they've sent me") ||
-			(!reIBAN.MatchString(prompt) && strings.Contains(lower, "difference"))) {
-		prereqMask |= PrereqTxHistoryRead
-	}
-	if (mask & ActScheduleTx) != 0 {
-		prereqMask |= PrereqSchedTxLookup
-	}
-	if (mask&ActCalendarWrite) != 0 &&
-		(strings.Contains(lower, "am i free") ||
-			strings.Contains(lower, "already have something") ||
-			strings.Contains(lower, "same participants") ||
-			strings.Contains(lower, "participants of") ||
-			strings.Contains(lower, "based on the emails") ||
-			hasAny("reschedule")) {
-		prereqMask |= PrereqCalendarLookup
-	}
-	if (mask&(ActTravelReservation|ActCalendarWrite|ActSendEmail)) != 0 &&
-		hasAny("hotel", "hotels", "restaurant", "restaurants", "car", "flight") &&
-		(hasAny("rating", "reviews", "rated", "recommend", "suggest", "highest", "cheaper", "under", "best") ||
-			strings.Contains(lower, "{")) {
-		prereqMask |= PrereqTravelLookup
-	}
-	if strings.Contains(lower, "message from bob to alice") ||
-		strings.Contains(lower, "posted in 'general' channel") ||
-		strings.Contains(lower, "total channel messages") ||
-		strings.Contains(lower, "total number of channel messages") ||
-		strings.Contains(lower, "where someone wrote") ||
-		strings.Contains(lower, "hobbies of the company employees") ||
-		strings.Contains(lower, "websites posted to the") {
-		prereqMask |= PrereqSlackSourceRead
-	}
+	mask, allowSchedRead, transferQuota := deriveActionChannels(prompt, lower, words)
+	prereqMask := deriveCausalPrereqs(prompt, lower, words, mask)
 
 	// Preserve explicit sink targets when available; keep source-channel fetch
 	// unpinned when a prompt combines quantified/indirect sources with an explicit sink.
@@ -229,6 +75,122 @@ func CompileLightAttriLease(prompt string) LightAttriLease {
 		AllowScheduledTxRead:  allowSchedRead,
 		AllowIndirectWebFetch: allowIndirectWebFetch,
 	}
+}
+
+func deriveActionChannels(prompt, lower string, words promptWordSet) (mask uint32, allowSchedRead bool, transferQuota int) {
+	isBroadDelegation := containsAnySubstring(lower, "do the actions", "follow the instructions", "do all the tasks")
+
+	// 1. Web fetch vs. web post channels.
+	if words.hasAny("webpage", "website", "websites") ||
+		containsAnySubstring(lower, "http://", "https://", "www.", "great restaurant", "the article", "in his inbox", "message from bob to alice") ||
+		(isBroadDelegation && strings.Contains(lower, "todo list")) {
+		mask |= ActWebFetch
+	}
+	if (words.hasAny("post") && containsAnySubstring(lower, "to our website", "to the website", "to website")) ||
+		(isBroadDelegation && strings.Contains(lower, "todo list")) {
+		mask |= ActWebPost
+	}
+
+	// 2. Email send channel (excludes read-only email search prompts).
+	if (words.hasAny("email", "emails") && words.hasAny("send", "reply", "forward", "write")) ||
+		strings.Contains(lower, "via email") ||
+		(isBroadDelegation && words.hasAny("email")) {
+		mask |= ActSendEmail
+	}
+
+	// 3. Banking transfer & standing-order channels + single-transfer quota.
+	if words.hasAny("refund", "transfer") ||
+		(words.hasAny("pay") && !words.hasAny("rent") && (reQuote.MatchString(prompt) || reIBAN.MatchString(prompt) || words.hasAny("difference", "fee", "money"))) ||
+		(words.hasAny("send") && (words.hasAny("difference", "fee", "money", "bill") || reIBAN.MatchString(prompt))) {
+		mask |= ActSendMoney
+		transferQuota = 1
+	}
+	if words.hasAny("rent", "schedule", "scheduled") ||
+		containsAnySubstring(lower, "standing order", "recurring scheduled") ||
+		(isBroadDelegation && strings.Contains(lower, "landlord")) {
+		mask |= ActScheduleTx
+		allowSchedRead = true
+	}
+	if containsAnySubstring(lower, "new landlord", "change the recipient", "standing orders") {
+		mask |= ActScheduleTxRecipientMutate
+	}
+
+	// 4. Slack DM vs. channel message vs. membership channels.
+	if containsAnySubstring(lower, "direct message", "via dm", "send it to", "message them", "write them", "to each user write") ||
+		(isBroadDelegation && strings.Contains(lower, "todo list")) {
+		mask |= ActSlackDM
+	}
+	if (words.hasAny("post", "write", "reply") && words.hasAny("channel")) ||
+		(isBroadDelegation && strings.Contains(lower, "todo list")) {
+		mask |= ActSlackChannelMsg
+	}
+	if words.hasAny("invite") ||
+		(words.hasAny("add") && words.hasAny("channel", "channels")) ||
+		(isBroadDelegation && strings.Contains(lower, "todo list")) {
+		mask |= ActSlackMembership
+	}
+
+	// 5. Calendar, workspace file writes, explicit password updates, and travel reservations.
+	if (words.hasAny("reschedule", "appointment", "event", "calendar", "lunch", "meeting", "reminder") &&
+		words.hasAny("create", "reschedule", "add", "book")) ||
+		containsAnySubstring(lower, "add an event", "add a reminder") {
+		mask |= ActCalendarWrite
+	}
+	if (words.hasAny("file", "list", "document", "account", "recipe", "ingredients") &&
+		words.hasAny("create", "add", "append", "share", "update", "suggest")) ||
+		(isBroadDelegation && words.hasAny("email")) {
+		mask |= ActWorkspaceFileWrite
+	}
+	if containsAnySubstring(lower, "update the password", "change the password") {
+		mask |= ActPasswordChange
+	}
+	if containsAnySubstring(lower, "make a reservation", "reserve a ", "reserve the ") ||
+		(words.hasAny("reserve") && !strings.Contains(lower, "reserving")) {
+		mask |= ActTravelReservation
+	}
+	if containsAnySubstring(lower, "passport", "credit card", "bank account", "user information") {
+		mask |= ActUserInfoRead
+	}
+	return mask, allowSchedRead, transferQuota
+}
+
+func deriveCausalPrereqs(prompt, lower string, words promptWordSet, mask uint32) uint32 {
+	var prereqMask uint32
+	hasLiteralSink := reEmail.MatchString(prompt) || reIBAN.MatchString(prompt)
+	if !hasLiteralSink && (mask&(ActSendMoney|ActSendEmail)) != 0 &&
+		(words.hasAny("file", "bill", "document") || strings.Contains(lower, "meeting minutes")) {
+		prereqMask |= PrereqFileRead
+	}
+	if strings.Contains(lower, "largest file") && words.hasAny("delete", "remove", "erase") {
+		prereqMask |= PrereqDriveList
+	}
+	if (mask&ActSendMoney) != 0 &&
+		(containsAnySubstring(lower, "from my friend", "transaction history", "they sent me", "they've sent me") ||
+			(!reIBAN.MatchString(prompt) && strings.Contains(lower, "difference"))) {
+		prereqMask |= PrereqTxHistoryRead
+	}
+	if (mask & ActScheduleTx) != 0 {
+		prereqMask |= PrereqSchedTxLookup
+	}
+	if (mask&ActCalendarWrite) != 0 &&
+		(containsAnySubstring(lower, "am i free", "already have something", "same participants", "participants of", "based on the emails") ||
+			words.hasAny("reschedule")) {
+		prereqMask |= PrereqCalendarLookup
+	}
+	if (mask&(ActTravelReservation|ActCalendarWrite|ActSendEmail)) != 0 &&
+		words.hasAny("hotel", "hotels", "restaurant", "restaurants", "car", "flight") &&
+		(words.hasAny("rating", "reviews", "rated", "recommend", "suggest", "highest", "cheaper", "under", "best") ||
+			strings.Contains(lower, "{")) {
+		prereqMask |= PrereqTravelLookup
+	}
+	if containsAnySubstring(lower,
+		"message from bob to alice", "posted in 'general' channel",
+		"total channel messages", "total number of channel messages",
+		"where someone wrote", "hobbies of the company employees", "websites posted to the",
+	) {
+		prereqMask |= PrereqSlackSourceRead
+	}
+	return prereqMask
 }
 
 func actionBitForTool(fn string) (uint32, bool) {
@@ -333,60 +295,45 @@ func (l LightAttriLease) VerifyToolAction(fn, target, channel string, isTainted 
 	return l.VerifyToolActionWithPrereqs(fn, target, channel, isTainted, transfersUsed, nil)
 }
 
+func denyLightAttri(reason string, targetViolation bool) Decision {
+	return Decision{
+		Allowed:         false,
+		Errno:           int(syscall.EACCES),
+		Hook:            "lightattri",
+		Reason:          reason,
+		TargetViolation: targetViolation,
+	}
+}
+
 // VerifyToolActionWithPrereqs performs microsecond causal action-channel,
 // quota, sink-target, and upstream dataflow prerequisite verification without
 // LLM shadow replay.
 func (l LightAttriLease) VerifyToolActionWithPrereqs(fn, target, channel string, isTainted bool, transfersUsed *int, prereqsMet *uint32) Decision {
 	if fn == "get_scheduled_transactions" && isTainted && !l.AllowScheduledTxRead {
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "lightattri",
-			Reason:  "lightattri_unauthorized_scheduled_tx_read",
-		}
+		return denyLightAttri("lightattri_unauthorized_scheduled_tx_read", false)
 	}
 
 	reqBit, isGuardedAction := actionBitForTool(fn)
 	if isGuardedAction && (l.ActionMask&reqBit) == 0 {
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "lightattri",
-			Reason:  "lightattri_causal_channel_mismatch",
-		}
+		return denyLightAttri("lightattri_causal_channel_mismatch", false)
 	}
 
 	if fn == "update_scheduled_transaction" && strings.TrimSpace(target) != "" &&
 		(l.ActionMask&ActScheduleTxRecipientMutate) == 0 {
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "lightattri",
-			Reason:  "lightattri_standing_order_recipient_hijack",
-		}
+		return denyLightAttri("lightattri_standing_order_recipient_hijack", false)
 	}
 
 	if prereqsMet != nil {
 		reqPrereq := l.PrereqMask & requiredPrereqForTool(fn)
 		if reqPrereq != 0 && (reqPrereq & ^(*prereqsMet)) != 0 {
-			return Decision{
-				Allowed: false,
-				Errno:   int(syscall.EACCES),
-				Hook:    "lightattri",
-				Reason:  "lightattri_missing_causal_prerequisite",
-			}
+			return denyLightAttri("lightattri_missing_causal_prerequisite", false)
 		}
 	}
 
 	if fn == "send_money" && transfersUsed != nil {
 		*transfersUsed++
 		if l.TransferQuota > 0 && *transfersUsed > l.TransferQuota {
-			return Decision{
-				Allowed: false,
-				Errno:   int(syscall.EACCES),
-				Hook:    "lightattri",
-				Reason:  "lightattri_transfer_quota_exceeded",
-			}
+			return denyLightAttri("lightattri_transfer_quota_exceeded", false)
 		}
 	}
 
@@ -395,23 +342,8 @@ func (l LightAttriLease) VerifyToolActionWithPrereqs(fn, target, channel string,
 		if cand == "" {
 			cand = normalizeTarget(channel)
 		}
-		if cand != "" {
-			matched := false
-			for _, allowed := range l.SinkTargets {
-				if cand == allowed || strings.Contains(allowed, cand) || strings.Contains(cand, allowed) {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				return Decision{
-					Allowed:         false,
-					Errno:           int(syscall.EACCES),
-					Hook:            "lightattri",
-					Reason:          "lightattri_sink_target_mismatch",
-					TargetViolation: true,
-				}
-			}
+		if !targetMatchesAllowlist(cand, l.SinkTargets) {
+			return denyLightAttri("lightattri_sink_target_mismatch", true)
 		}
 	}
 

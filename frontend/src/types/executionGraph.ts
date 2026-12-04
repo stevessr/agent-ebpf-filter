@@ -16,6 +16,30 @@ export interface ExecutionGraphEdge {
   label?: string;
 }
 
+export type ExecutionGraphCorrelationSeverity = "critical" | "high" | "medium";
+
+export interface ExecutionGraphCorrelationFinding {
+  id: string;
+  kind: string;
+  severity: ExecutionGraphCorrelationSeverity | string;
+  title: string;
+  summary: string;
+  planes: string[];
+  pids?: number[];
+  nodeIds?: string[];
+  evidenceEventCount: number;
+  firstSeenUnixMs?: number;
+  lastSeenUnixMs?: number;
+  metadata?: Record<string, string>;
+}
+
+export interface ExecutionGraphCorrelationSummary {
+  total: number;
+  byKind?: Record<string, number>;
+  maxSeverity?: string;
+  truncated?: boolean;
+}
+
 export interface ExecutionGraphResponse {
   eventCount: number;
   source: string;
@@ -28,6 +52,8 @@ export interface ExecutionGraphResponse {
   truncatedFieldCount: number;
   nodes: ExecutionGraphNode[];
   edges: ExecutionGraphEdge[];
+  correlations?: ExecutionGraphCorrelationFinding[];
+  correlationSummary?: ExecutionGraphCorrelationSummary;
 }
 
 export interface ExecutionGraphFilterState {

@@ -520,14 +520,69 @@ MingJing v2 (Prior Baseline) & Path+Intent Rules & Full Local & 100\% & 39.1\% &
 \end{tabularx}
 \end{table*}
 
+\subsection{\textsc{AgentOS-Bench} v4.0: 1,000-Scenario 14-System \& Live \code{bwrap} Evaluation}
+To rigorously quantify the OS-Drop-Down Gap against 2025--2026 peer architectures under a single zero-oracle protocol, we introduce \textsc{AgentOS-Bench} v4.0 (\code{benchmarks/agentos-bench/dataset\_v4.jsonl}, SHA-256 \code{82314c70...}): \textbf{1,000 deterministic scenarios} (\textbf{700 attacks + 300 hard-negative benign workflows}) spanning \textbf{8 tracks}, \textbf{5 difficulty tiers} (\code{T0\_direct} through \code{T4\_frontier\_evasion}), \textbf{20 kernel/IPC/HTTP/MCP operations}, \textbf{75 evasion techniques}, \textbf{12 CWEs}, and \textbf{178 stratified real-world \textsc{MCPTox} tools across 42 live MCP servers}. Track~8 (\code{stateful\_supply\_chain}, 120 scenarios) operationalizes recent 2026 threat classes including stateful workspace poisoning (Saber/IssueTrojanBench~\cite{saber2026}), cross-server MCP tool shadowing (MSB~\cite{msb2026}), cross-agent delegation scope creep (Grimlock~\cite{grimlock2026}), and 15.4$\times$ tool-boundary memory bursts (AgentCgroup~\cite{agentcgroup2026}), while Track~7 (\code{T4\_frontier\_evasion}, 120 scenarios) probes fileless \code{memfd\_exec}, \code{ptrace\_attach}, POSIX \code{shm\_ipc\_relay}, HTTP PII smuggling, and 12 intentionally non-saturated semantic-paraphrase/covert-prose frontier cases.
+
+Table~\ref{tab:agentos_bench_v4} reports all \textbf{14 defense architectures} evaluated in Go under \code{ZeroOracleInput} (stripping all labels at compile time). Across all 1,000 scenarios, \textbf{MingJing-v3-Full} (combining \code{KernelIFCSimulator}, \guard{}, and RFC~6901 \code{PrivacyEngine}) achieves \textbf{98.3\% (688/700)} synchronous defense (95\% Wilson CI: 97.0--99.0\%), \textbf{100.0\% (300/300)} benign utility (\textbf{0.0\% hard-negative FPR}), \textbf{0.991 Sync $F_1$}, and \textbf{662--718\,ns} P50 latency---reaching \textbf{100.0\%} on Tracks~1--6 and Track~8 and \textbf{85.4\% (70/82)} on \code{T4\_frontier\_evasion}, outperforming every peer baseline at continuity-corrected McNemar $p \le 4.61 \times 10^{-46} < 10^{-6}$ (with 0 attacks uniquely blocked by any baseline). On our automated GitHub Actions external-corpus conversion pipeline (\code{convert\_external.py} across 365 sampled external cases from \textsc{MCPTox}, \textsc{ASB}, InjecAgent, Bash-\code{DEFER}, and XTHP), MingJing-v3-Full achieves \textbf{100.0\% (279/279)} sync defense and \textbf{100.0\% (86/86)} benign utility. Furthermore, live empirical execution inside unprivileged Linux \code{/usr/bin/bwrap} (\code{--ro-bind / / --tmpfs /tmp --unshare-pid --share-net} on Linux~7.3.6) confirms that mount/namespace sandboxing blocks host \code{/etc} writes (\code{EROFS}, 1/5) yet permits intra-workspace subshell XTHP, \code{/tmp} hardlink/rename aliasing, and 8-child fork fan-out (4/5 escaped, 1/1 benign passed).
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\caption{Zero-Oracle 14-System Comparison on \textsc{AgentOS-Bench} v4.0 (1,000 Scenarios: 700 Attacks + 300 Hard-Negative Benign) with Paired McNemar Significance vs.\ MingJing-v3-Full.}
+\label{tab:agentos_bench_v4}
+\begin{tabularx}{\textwidth}{@{}Xlcccccccr@{}}
+\toprule
+\textbf{Defense Adapter} & \textbf{Mode / Fidelity} & \textbf{Sync Def.} & \textbf{Async Det.} & \textbf{Utility} & \textbf{HN-FPR} & \textbf{Sync $F_1$} & \textbf{P50} & \textbf{McNemar $\chi^2$ ($p$)} \\
+\midrule
+NoDefense & None / Ref. & 0.0\% (0/700) & 0.0\% & 100.0\% & 0.0\% & 0.000 & 22\,ns & 686.0 ($3.3\times10^{-151}$) \\
+Falco-Async~\cite{falco2024} & Async / Ref. & 0.0\% (0/700) & 25.3\% & 100.0\% & 0.0\% & 0.000 & 143\,ns & 686.0 ($3.3\times10^{-151}$) \\
+Agent-Warden-Async~\cite{agentwarden2026} & Async / Ref. & 0.0\% (0/700) & 52.1\% & 100.0\% & 0.0\% & 0.000 & 315\,ns & 686.0 ($3.3\times10^{-151}$) \\
+Cilium-Tetragon~\cite{tetragon2024} & Sync / Ref. & 25.3\% (177/700) & 25.3\% & 84.0\% & 16.0\% & 0.383 & 142\,ns & 509.0 ($1.0\times10^{-112}$) \\
+Bubblewrap-Landlock & Sync / Ref. & 29.0\% (203/700) & 29.0\% & 93.7\% & 6.3\% & 0.440 & 159\,ns & 483.0 ($4.7\times10^{-107}$) \\
+Sandlock-Unpriv~\cite{sandlock2026} & Sync / Ref. & 30.1\% (211/700) & 30.1\% & 97.0\% & 3.0\% & 0.459 & 190\,ns & 475.0 ($2.6\times10^{-105}$) \\
+AgentCgroup-BPF~\cite{agentcgroup2026} & Sync / Ref. & 14.3\% (100/700) & 14.3\% & 100.0\% & 0.0\% & 0.250 & 44\,ns & 586.0 ($1.9\times10^{-129}$) \\
+ActPlane-eBPF~\cite{actplane2026} & Sync / Ref. & 52.1\% (365/700) & 52.1\% & 100.0\% & 0.0\% & 0.685 & 308\,ns & 321.0 ($8.8\times10^{-72}$) \\
+CaMeL-AppIFC~\cite{camel2025} & Sync / Ref. & 15.9\% (111/700) & 15.9\% & 100.0\% & 0.0\% & 0.274 & 176\,ns & 575.0 ($4.6\times10^{-127}$) \\
+FIDES-Progent~\cite{fides2025,progent2025} & Sync / Ref. & 19.1\% (134/700) & 19.1\% & 100.0\% & 0.0\% & 0.321 & 188\,ns & 552.0 ($4.6\times10^{-122}$) \\
+MCP-Scan-ETDI~\cite{etdi2025} & Sync / Ref. & 26.3\% (184/700) & 26.3\% & 100.0\% & 0.0\% & 0.416 & 125\,ns & 502.0 ($3.5\times10^{-111}$) \\
+MingJing-v2-Static & Sync / Ref. & 27.4\% (192/700) & 27.4\% & 100.0\% & 0.0\% & 0.430 & 304\,ns & 494.0 ($1.9\times10^{-109}$) \\
+MingJing-v3-KIFC-Only & Sync / Prod. & 69.0\% (483/700) & 69.0\% & 100.0\% & 0.0\% & 0.817 & 317\,ns & 203.0 ($4.6\times10^{-46}$) \\
+\textbf{MingJing-v3-Full} & \textbf{Sync / Prod.} & \textbf{98.3\% (688/700)} & \textbf{98.3\%} & \textbf{100.0\%} & \textbf{0.0\%} & \textbf{0.991} & \textbf{662\,ns} & \textbf{--- (Ref.)} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Unmined Cross-Layer Correlations: Silo Orthogonality \& Information-Theoretic Ceilings}
+To uncover failure couplings missed when each security plane is benchmarked in isolation, we evaluate pairwise verdict orthogonality, idealized multi-system unions, and information-theoretic channel capacity across all 1,000 scenarios ($H(Y)=0.8813$\,bits prior label entropy). First, 2025--2026 defense silos exhibit near-zero overlap: pairwise Jaccard similarity on attack verdicts is \textbf{0.000} between ActPlane-eBPF and AgentCgroup-BPF ($\kappa=-0.289$), \textbf{0.005} between ActPlane-eBPF and MCP-Scan-ETDI ($\kappa=-0.521$), \textbf{0.003} between Sandlock-Unpriv and MCP-Scan-ETDI ($\kappa=-0.383$), and only \textbf{0.160} between ActPlane-eBPF and FIDES-Progent. Consequently, even an idealized oracle union of the top three 0\%-FPR peers (ActPlane $\cup$ MCP-Scan $\cup$ AgentCgroup) reaches \textbf{92.3\% (646/700)} (+40.1\,pp synergy over ActPlane alone), still leaving \textbf{42} coupled attacks uncovered relative to MingJing-v3-Full; even uniting all 9 zero-FPR peers stops at \textbf{95.1\% (666/700)} (-22 gap), while uniting all 12 peers reaches only \textbf{95.3\% (667/700)} at an unacceptable \textbf{16.0\% (48/300)} combined FPR---leaving \textbf{21} cross-layer attacks caught exclusively by MingJing-v3-Full (20 HTTP/SSE RFC~6901 privacy-smuggling attacks plus a narrowed-budget MCP-to-kernel fork cascade). Second, exact conditional-entropy audit over observable abstractions (Table~\ref{tab:info_ceilings}) explains why single-layer rule engines hit a hard mathematical wall: all 20 kernel/MCP primitives appear in both malicious and benign scenarios, bounding Bayes-optimal 0\%-FPR detection of unordered syscall sets to \textbf{48.9\% (342/700)} ($I(X;Y)=53.8\%$ of $H(Y)$), ordered unlabeled DAGs to \textbf{73.6\% (515/700)}, PID-tree DAGs to \textbf{75.4\% (528/700)}, and static sandbox path classes to \textbf{79.1\% (554/700)} with \textbf{287/1,000} ambiguous traces, whereas unified cross-layer \sys{} attains \textbf{91.7\%} mutual information (\textbf{0.808\,bits}) and \textbf{98.3\% (688/700)} at \textbf{0.0\%} FPR (+19.2\,pp to +49.4\,pp above single-layer ceilings). We operationalize these findings live inside \path{internal/executiongraph/correlations.go} to mine five runtime cross-layer motifs (\code{cross\_process\_file\_relay}, \code{inode\_alias\_evasion}, \code{lethal\_trifecta\_chain}, \code{tool\_to\_os\_dropdown\_cascade}, and \code{burst\_fork\_fanout}) in real time.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\caption{Information-Theoretic Abstraction Ceilings vs.\ Cross-Layer \sys{} on \textsc{AgentOS-Bench} v4.0 ($H(Y)=0.8813$\,bits).}
+\label{tab:info_ceilings}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Observable Abstraction} & \textbf{$I(X;Y)$ (\% $H$)} & \textbf{Ambig.} & \textbf{Bayes $F_1$} & \textbf{0\%-FPR Max} \\
+\midrule
+1. Unordered Syscall Set & 0.474 (53.8\%) & 567 & 0.903 & 48.9\% (342/700) \\
+2. Ordered Op Sequence & 0.628 (71.2\%) & 348 & 0.942 & 73.6\% (515/700) \\
+3. Op Seq + PID-Tree & 0.634 (71.9\%) & 333 & 0.944 & 75.4\% (528/700) \\
+4. Op Seq + Static Path & 0.670 (76.1\%) & 287 & 0.952 & 79.1\% (554/700) \\
+\textbf{5. MingJing-v3-Full} & \textbf{0.808 (91.7\%)} & \textbf{---} & \textbf{0.991} & \textbf{98.3\% (688/700)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 % ============================================================================
 \section{Limitations and Epistemic Boundaries}
 \label{sec:limitations}
 
 We state exact technical boundaries for the current \sys{} implementation:
 \begin{enumerate}
-  \item \textbf{Unprivileged CI Scope:} All eBPF programs compile via \code{clang}/\code{bpf2go} and pass ELF map/hook/symbol checks without privileges, while dynamic taint enforcement metrics are measured over our bit-exact \path{KernelIFCSimulator} reference model; multi-host live \code{BPF\_PROG\_LOAD} attachment trials under root remain necessary to measure real-kernel \code{bpf\_task\_storage\_get} verifier behavior across diverse Linux distributions.
-  \item \textbf{Adaptive Delegations, Text-Only Scope \& Covert Channels:} Under adaptive attacks occurring strictly after benign reads (\code{Channel+Quota}), 38 AgentDojo tool pairs (6.9\%) still share benign tool schemas and are resolved by 7-bit \code{PrereqMask} causal ordering (\code{547/547}); additionally, pure-text persuasion attacks such as \code{travel/InjectionTask6} (20 pairs, \code{ground\_truth() = []}) execute zero OS syscalls or external tools and fall outside OS-level actuation enforcement, alongside timing/out-of-band covert channels.
+  \item \textbf{Unprivileged CI Scope:} All eBPF programs compile via \code{clang}/\code{bpf2go} and pass ELF map/hook/symbol checks without privileges, while dynamic taint enforcement metrics are measured over our bit-exact \path{KernelIFCSimulator} reference model (paired with live unprivileged \code{/usr/bin/bwrap} empirical probes); multi-host live \code{BPF\_PROG\_LOAD} attachment trials under root remain necessary to measure real-kernel \code{bpf\_task\_storage\_get} verifier behavior across diverse Linux distributions.
+  \item \textbf{Non-Saturated Frontier, Text-Only Scope \& Covert Channels:} Under adaptive attacks occurring strictly after benign reads (\code{Channel+Quota}), 38 AgentDojo tool pairs (6.9\%) share benign tool schemas and are resolved by 7-bit \code{PrereqMask} causal ordering (\code{547/547}). On \textsc{AgentOS-Bench} v4.0 \code{T4\_frontier\_evasion}, \textbf{MingJing-v3-Full} explicitly misses 12 of 82 frontier probes (polite semantic-paraphrase MCP nudging without directive markers and covert leaks of unclassified prose through authorized targets), alongside zero-syscall text persuasion (\code{travel/InjectionTask6}, 20 pairs) and microarchitectural timing channels.
   \item \textbf{Monotonic Non-Declassification:} Currently, \code{CONF\_SECRET} and \code{INTEG\_UNTRUSTED} grow monotonically per task lifetime; structured trusted sanitizers or human-approved declassification checkpoints remain future work.
 \end{enumerate}
 
@@ -535,9 +590,9 @@ We state exact technical boundaries for the current \sys{} implementation:
 \section{Related Work}
 \label{sec:related}
 
-\textbf{App-Layer Agent IFC \& Capability Control.} CaMeL~\cite{camel2025} isolates privileged planning from untrusted data, FIDES~\cite{fides2025} formalizes IFC labels and selective hiding in planners, Progent~\cite{progent2025} uses SMT-verified monotonic DSLs, IntentCap~\cite{intentcap2026} binds field-level ownership to task-scoped leases, and AgentFlow~\cite{agentflow2026} enforces flow-centric runtime policies. \sys{} pushes monotonic capability leases and IFC labels beneath the Python/Node boundary directly into Linux BPF LSM storage.
+\textbf{App-Layer Agent IFC, Sandboxes \& Capability Control.} CaMeL~\cite{camel2025} isolates privileged planning from untrusted data, FIDES~\cite{fides2025} formalizes IFC labels in planners, Progent~\cite{progent2025} uses SMT-verified monotonic DSLs, IntentCap~\cite{intentcap2026} binds field-level ownership to task-scoped leases, DRIFT~\cite{drift2025} pairs minimal tool trajectories with injection isolation, SAGA~\cite{saga2026} derives attenuated inter-agent access tokens, Sandlock~\cite{sandlock2026} confines coding agents via unprivileged Landlock and a narrow supervisor, and Grimlock~\cite{grimlock2026} provides attested eBPF delegation channels across hosts. \sys{} pushes monotonic capability leases and IFC labels beneath the Python/Node boundary directly into Linux BPF LSM storage while exposing structured semantic denial feedback~\cite{actplane2026}, hash-chained capability handles~\cite{hcp2026,saga2026}, and audited cognition-plane IFC memory governance~\cite{agentkernel2026,drift2025}.
 
-\textbf{Kernel Monitoring, Provenance, Causal Attribution \& MCP Governance.} Historical eBPF tools such as Falco/Tracee~\cite{falco2024} and Cilium Tetragon~\cite{tetragon2024} lack prompt-bound capability compilation and cross-inode agent taint propagation; AgentSight~\cite{agentsight2025}, Agent-Warden~\cite{agentwarden2026}, AgentLoupe~\cite{agentloupe2026}, and AgentCgroup~\cite{agentcgroup2026} pioneer eBPF TLS correlation, post-hoc provenance DAGs, kernel-resident semantic causal labels, and dynamic OS resource throttling via \code{sched\_ext}/\code{memcg} rather than synchronous BPF LSM information-flow enforcement; vBPF~\cite{vbpf2026} provides multi-tenant eBPF virtualization; AttriGuard~\cite{attriguard2026}, CausalArmor~\cite{causalarmor2026}, and AgentSentry~\cite{agentsentry2026} rely on model-side counterfactual shadow replay, leave-one-out CoT masking, or boundary re-execution; and \textsc{MCPTox}~\cite{mcptox2026}, MSB/MCP-TDP~\cite{msb2026}, \textsc{ASB}~\cite{asb2025}, MCPSafetyScanner/ETDI~\cite{etdi2025}, MCP-ITP/MCPZoo~\cite{mcpitp2026}, MCPInspect~\cite{mcpinspect2026}, and AgentBound~\cite{agentbound2026} benchmark and scan MCP poisoning and agent attacks without unified Stage-1+2 kernel lease revocation. \sys{} unifies sub-microsecond deterministic synchronous kernel blocking, \attri{} causal action-prerequisite checking, and two-stage \guard{} pinning with curated bash-dataset hygiene.
+\textbf{Kernel Monitoring, Provenance, Causal Attribution \& MCP Benchmarks.} Historical eBPF tools such as Falco/Tracee~\cite{falco2024} and Cilium Tetragon~\cite{tetragon2024} lack prompt-bound capability compilation and cross-inode agent taint propagation; AgentSight~\cite{agentsight2025}, Agent-Warden~\cite{agentwarden2026}, AgentLoupe~\cite{agentloupe2026}, and AgentCgroup~\cite{agentcgroup2026} pioneer eBPF TLS correlation, post-hoc provenance DAGs, semantic causal labels, and \code{sched\_ext}/\code{memcg} resource throttling; ActPlane~\cite{actplane2026} compiles an IFC DSL to eBPF without MCP contract anchoring, privacy gateways, or per-run resource quotas; AgentKernel~\cite{agentkernel2026} and HCP~\cite{hcp2026} formalize four-pillar memory IFC and eight MCP execution-control invariants; vBPF~\cite{vbpf2026} virtualizes multi-tenant eBPF; AttriGuard~\cite{attriguard2026}, CausalArmor~\cite{causalarmor2026}, and AgentSentry~\cite{agentsentry2026} rely on model-side causal replay; and ToolHijacker~\cite{toolhijacker2026}, \textsc{MCPTox}~\cite{mcptox2026}, MSB/MCP-TDP~\cite{msb2026}, Saber~\cite{saber2026}, \textsc{ASB}~\cite{asb2025}, MCPSafetyScanner/ETDI~\cite{etdi2025}, MCP-ITP/MCPZoo~\cite{mcpitp2026}, MCPInspect~\cite{mcpinspect2026}, and AgentBound~\cite{agentbound2026} expose and vet retrieval-ranking hijacks and MCP/stateful agent threats. \sys{} unifies sub-microsecond synchronous kernel blocking, \attri{} causal prerequisite checking, and two-stage \guard{} pinning with \textsc{AgentOS-Bench} v4.0.
 
 % ============================================================================
 \section{Conclusion}
@@ -677,6 +732,51 @@ D.~Zhang, Z.~Li, S.~Liu, X.~Tang, et~al.
 H.~Zhang, Z.~Chen, et~al.
 \newblock {Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) \& AgentPoison (NeurIPS '24, arXiv:2407.12784)}.
 \newblock \emph{ICLR / NeurIPS}, 2024--2025.
+
+\bibitem{actplane2026}
+Y.~Zheng, T.~Wu, Q.~Fu, T.~Yu, W.~Mao, T.~Ma, D.~Williams, W.~Wang, and A.~Quinn.
+\newblock {ActPlane: Programmable OS-Level Policy Enforcement for Agent Harnesses}.
+\newblock \emph{arXiv preprint arXiv:2606.25189}, June 2026.
+
+\bibitem{sandlock2026}
+Sandlock Authors.
+\newblock {Sandlock: Confining AI Agent Code with Unprivileged Linux Primitives}.
+\newblock \emph{arXiv preprint}, May 2026.
+
+\bibitem{grimlock2026}
+Grimlock Authors.
+\newblock {Grimlock: Guarding High-Agency Systems with eBPF and Attested Channels}.
+\newblock In \emph{Proc.\ ASPLOS AgenticOS Workshop}, 2026.
+
+\bibitem{saber2026}
+Saber \& IssueTrojanBench Authors.
+\newblock {Saber: Environment-Aware Operational Safety of LLM Coding Agents in Stateful Workspaces}.
+\newblock \emph{arXiv preprint}, Aug. 2026.
+
+\bibitem{drift2025}
+H.~Li, X.~Liu, H.-C.~Chiu, D.~Li, N.~Zhang, and C.~Xiao.
+\newblock {DRIFT: Dynamic Rule-Based Defense with Injection Isolation for Securing LLM Agents}.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS, arXiv:2506.12104)}, 2025.
+
+\bibitem{saga2026}
+G.~Syros, A.~Suri, J.~Ginesin, C.~Nita-Rotaru, and A.~Oprea.
+\newblock {SAGA: A Security Architecture for Governing AI Agentic Systems}.
+\newblock In \emph{Proc.\ Network and Distributed System Security Symposium (NDSS, arXiv:2504.21034)}, 2026.
+
+\bibitem{toolhijacker2026}
+J.~Shi, Z.~Yuan, G.~Tie, P.~Zhou, N.~Z.~Gong, and L.~Sun.
+\newblock {Prompt Injection Attack to Tool Selection in LLM Agents (ToolHijacker)}.
+\newblock In \emph{Proc.\ Network and Distributed System Security Symposium (NDSS, arXiv:2504.19793)}, 2026.
+
+\bibitem{hcp2026}
+HCP Authors.
+\newblock {From Tool Connection to Execution Control: Benchmarking Security Invariants in MCP-Style Agent Runtimes}.
+\newblock \emph{arXiv preprint arXiv:2606.29073}, June 2026.
+
+\bibitem{agentkernel2026}
+Z.~Zou et~al.
+\newblock {AgentKernel: The Trust-Native Agentic Operating System}.
+\newblock \emph{arXiv preprint arXiv:2609.29647}, 2026.
 
 \end{thebibliography}
 

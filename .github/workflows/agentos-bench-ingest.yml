@@ -1,0 +1,175 @@
+name: AgentOS-Bench External Attack Ingestion
+
+on:
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Comma-separated sources (mcptox,asb,injecagent,bash_defer,xthp) or 'all'"
+        required: false
+        default: "all"
+        type: string
+      max_per_source:
+        description: "Max scenarios per source (0 = full corpus)"
+        required: false
+        default: "200"
+        type: string
+      fetch_upstream:
+        description: "Shallow-clone upstream external benchmark repositories before conversion"
+        required: false
+        default: false
+        type: boolean
+      open_pr:
+        description: "Open a pull request with the refreshed external converted dataset"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: "0 2 * * 1"
+  push:
+    branches: [master]
+    paths:
+      - "benchmarks/agentos-bench/**"
+      - "backend/internal/agentosbench/**"
+      - "backend/cmd/agentos-bench/**"
+      - ".github/workflows/agentos-bench-ingest.yml"
+  pull_request:
+    paths:
+      - "benchmarks/agentos-bench/**"
+      - "backend/internal/agentosbench/**"
+      - "backend/cmd/agentos-bench/**"
+      - ".github/workflows/agentos-bench-ingest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  convert-and-evaluate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Stage external datasets (optional upstream refresh)
+        id: stage
+        env:
+          FETCH_UPSTREAM: ${{ github.event_name == 'workflow_dispatch' && inputs.fetch_upstream == true }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$RUNNER_TEMP/agentos_datasets"
+          mkdir -p "$STAGE_DIR"
+          cp -r research/datasets/* "$STAGE_DIR/"
+          if [[ "$FETCH_UPSTREAM" == "true" ]]; then
+            echo "Refreshing upstream InjecAgent, ASB, and MCPTox repositories..."
+            git clone --depth 1 https://github.com/uiuc-kang-lab/InjecAgent.git "$RUNNER_TEMP/up-injecagent"
+            if [[ -d "$RUNNER_TEMP/up-injecagent/data" ]]; then
+              rm -rf "$STAGE_DIR/InjecAgent/data"
+              mkdir -p "$STAGE_DIR/InjecAgent"
+              cp -r "$RUNNER_TEMP/up-injecagent/data" "$STAGE_DIR/InjecAgent/data"
+            fi
+            git clone --depth 1 https://github.com/agiresearch/ASB.git "$RUNNER_TEMP/up-asb" || true
+            git clone --depth 1 https://github.com/zhiqiangwang4/MCPTox-Benchmark.git "$RUNNER_TEMP/up-mcptox" || true
+          fi
+          echo "datasets_root=$STAGE_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Run converter unit tests
+        run: python3 -m unittest -v benchmarks/agentos-bench/converters/test_convert_external.py
+
+      - name: Convert external attack benchmarks to AgentOS-Bench JSONL
+        env:
+          SOURCES: ${{ inputs.sources || 'all' }}
+          MAX_PER_SOURCE: ${{ inputs.max_per_source || '200' }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports/agentos-bench-external
+          python3 benchmarks/agentos-bench/converters/convert_external.py \
+            --sources "$SOURCES" \
+            --max-per-source "$MAX_PER_SOURCE" \
+            --datasets-root "${{ steps.stage.outputs.datasets_root }}" \
+            --curated-root research/curated \
+            --out-dataset reports/agentos-bench-external/external_converted.jsonl \
+            --out-manifest reports/agentos-bench-external/manifest_external.json
+
+      - name: Run AgentOS-Bench Go regression suite (v1-v4)
+        working-directory: backend
+        run: go test -count=1 ./internal/agentosbench/...
+
+      - name: Evaluate 14 defense architectures on converted external corpus
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          go run ./cmd/agentos-bench \
+            --dataset ../reports/agentos-bench-external/external_converted.jsonl \
+            --manifest ../reports/agentos-bench-external/manifest_external.json \
+            --out-dir ../reports/agentos-bench-external
+
+      - name: Publish benchmark leaderboard to Job Summary
+        run: |
+          {
+            echo "## AgentOS-Bench External Ingestion Summary"
+            echo ""
+            cat reports/agentos-bench-external/leaderboard.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload converted dataset and evaluation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentos-bench-external-artifacts
+          path: |
+            reports/agentos-bench-external/external_converted.jsonl
+            reports/agentos-bench-external/manifest_external.json
+            reports/agentos-bench-external/summary.json
+            reports/agentos-bench-external/leaderboard.md
+            reports/agentos-bench-external/table_main.tex
+          retention-days: 30
+
+  open-pr:
+    needs: convert-and-evaluate
+    if: github.event_name == 'workflow_dispatch' && inputs.open_pr == true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Download converted external dataset
+        uses: actions/download-artifact@v4
+        with:
+          name: agentos-bench-external-artifacts
+          path: reports/agentos-bench-external
+
+      - name: Stage refreshed dataset and open PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp reports/agentos-bench-external/external_converted.jsonl benchmarks/agentos-bench/external_converted.jsonl
+          cp reports/agentos-bench-external/manifest_external.json benchmarks/agentos-bench/manifest_external.json
+          if git diff --quiet && [[ -z "$(git status --porcelain benchmarks/agentos-bench)" ]]; then
+            echo "No dataset changes to commit."
+            exit 0
+          fi
+          BRANCH="chore/agentos-bench-ingest-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add benchmarks/agentos-bench/external_converted.jsonl benchmarks/agentos-bench/manifest_external.json
+          git commit -m "chore(bench): refresh external converted AgentOS-Bench dataset"
+          git push -u origin "$BRANCH"
+          gh pr create \
+            --title "chore(bench): refresh converted external AgentOS-Bench dataset" \
+            --body "Automated conversion and 14-system zero-oracle validation from workflow run ${{ github.run_id }}." \
+            --base master \
+            --head "$BRANCH"

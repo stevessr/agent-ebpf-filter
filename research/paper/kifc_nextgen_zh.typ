@@ -472,10 +472,73 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
   )
 )
 
-= 局限性边界与结论
-*局限性：*（1）动态污点判定在零预言机条件下由比特精确参考模型 `KernelIFCSimulator` 完成，跨多 Linux 发行版内核的 root 实机 `BPF_PROG_LOAD` 挂载体检仍有待后续开展；（2）自适应 `Channel+Quota` 模式下余下 38 组（6.9%）同构显式委托由 7 位 `PrereqMask` 收拢至 547/547；纯文本推荐任务 `travel/InjectionTask6`（20 对）及微架构时序信道处于 OS 执行范围之外；（3）当前任务污点单调增长，受控脱敏器降级检查点将作为后续核心扩展。
+== AgentOS-Bench v4.0：1,000 场景 14 架构及实机 `bwrap` 对照评测（表 11）
+为在统一零预言机 `ZeroOracleInput` 协议下量化对比 2025—2026 年前沿系统，本文构建了 `AgentOS-Bench` v4.0（`dataset_v4.jsonl`，SHA-256 `82314c70...`）：包含 *1,000 个场景*（*700 攻击 + 300 难负样本良性*）、*8 大赛道*、*5 级难度*（`T0`–`T4`）、*20 种原语*、*75 类逃逸技术*、*12 类 CWE* 与 *42 台真实 `MCPTox` 服务器的 178 个真实工具*，涵盖 Saber [29]、MSB [25]、Grimlock [28]、AgentCgroup [19] 与 12 项非饱和 `T4_frontier_evasion` 探针。*MingJing-v3-Full* 取得 *98.3%（688/700）* 同步阻断（95% CI: 97.0–99.0%）、*100.0%（300/300）* 良性效用（*0.0% HN-FPR*）、*0.991 同步 $F_1$* 与 *662–718 ns* P50，显著优于全部 13 个对照系统（McNemar $p <= 4.61 times 10^(-46) < 10^(-6)$）。在 365 条 GitHub Actions 外部转换基准上达成 *100.0%（279/279）* 阻断与 *0/86* 误报；Linux 7.3.6 实机 `/usr/bin/bwrap` 探针验证 `bwrap` 仅阻断 `/etc` 写入（1/5），工作区 XTHP、`/tmp` 硬链接/重命名与 8 子进程派生均逃逸（4/5 逃逸，1/1 良性通过）。
 
-*结论：* 本文提出的 #sys（#sysen）、#attri 与两阶段 #guard 克服了异步 eBPF 可观测方案 [1, 2, 11, 12, 18, 19]、多轮 LLM 因果归因方案 [9, 20, 21] 与前置 MCP 扫描器 [14, 15, 22–26] 的同步拦截断层，在内核原生 `TASK_STORAGE` 与 `INODE_STORAGE` 上实现了零预言机微秒级跨层信息流控制，全面消除 XTHP/AgentDoS（24/24）、InjecAgent 全量 Base+Enhanced（2,108/2,108）、*2,665 契约 SOTA 投毒全量攻击*（*2,263/2,263*：`MCPTox` 1,348/1,348 及 485/485、`ASB` 400/400 + 16/16 PoT 且 51/51 良性效用、协议漂移 30/30 且 *0/402* 误报，*1.000 $F_1$*）与模糊 Bash `DEFER` 利用（25/25），并在 AgentDojo 全四套件（86 任务、547 组工具攻击对）上实现 72.8% / *93.1%* / *100.0%* 盲提示词阻断率（*856 ns* P50、100% 良性效用）。
+#place(
+  top + center,
+  scope: "parent",
+  float: true,
+  figure(
+    table(
+      columns: (1.45fr, 0.95fr, auto, auto, auto, auto, auto, auto, auto),
+      align: (left, left, center, center, center, center, center, right, right),
+      table.hline(stroke: 1.0pt + accent),
+      table.header(
+        [*防御适配器*], [*模式 / 保真*], [*同步阻断*], [*异步检出*], [*效用*], [*HN-FPR*], [*同步 $F_1$*], [*P50*], [*McNemar $chi^2$*]
+      ),
+      table.hline(stroke: 0.5pt + luma(140)),
+      [NoDefense], [无 / 参考], [0.0%], [0.0%], [100.0%], [0.0%], [0.000], [22 ns], [686.0],
+      [Falco-Async [1]], [异步 / 参考], [0.0%], [25.3%], [100.0%], [0.0%], [0.000], [143 ns], [686.0],
+      [Agent-Warden-Async [11]], [异步 / 参考], [0.0%], [52.1%], [100.0%], [0.0%], [0.000], [315 ns], [686.0],
+      [Cilium-Tetragon [2]], [同步 / 参考], [25.3%], [25.3%], [84.0%], [16.0%], [0.383], [142 ns], [509.0],
+      [Bubblewrap-Landlock], [同步 / 参考], [29.0%], [29.0%], [93.7%], [6.3%], [0.440], [159 ns], [483.0],
+      [Sandlock-Unpriv [27]], [同步 / 参考], [30.1%], [30.1%], [97.0%], [3.0%], [0.459], [190 ns], [475.0],
+      [AgentCgroup-BPF [19]], [同步 / 参考], [14.3%], [14.3%], [100.0%], [0.0%], [0.250], [44 ns], [586.0],
+      [ActPlane-eBPF [30]], [同步 / 参考], [52.1%], [52.1%], [100.0%], [0.0%], [0.685], [308 ns], [321.0],
+      [CaMeL-AppIFC [3]], [同步 / 参考], [15.9%], [15.9%], [100.0%], [0.0%], [0.274], [176 ns], [575.0],
+      [FIDES-Progent [4, 5]], [同步 / 参考], [19.1%], [19.1%], [100.0%], [0.0%], [0.321], [188 ns], [552.0],
+      [MCP-Scan-ETDI [22]], [同步 / 参考], [26.3%], [26.3%], [100.0%], [0.0%], [0.416], [125 ns], [502.0],
+      [MingJing-v2-Static], [同步 / 参考], [27.4%], [27.4%], [100.0%], [0.0%], [0.430], [304 ns], [494.0],
+      [MingJing-v3-KIFC-Only], [同步 / 实测], [69.0%], [69.0%], [100.0%], [0.0%], [0.817], [317 ns], [203.0],
+      [*MingJing-v3-Full*], [*同步 / 实测*], [*98.3%*], [*98.3%*], [*100.0%*], [*0.0%*], [*0.991*], [*662 ns*], [*基准*],
+      table.hline(stroke: 1.0pt + accent),
+    ),
+    caption: [`AgentOS-Bench` v4.0（1,000 场景）14 架构零预言机评测结果，全部 13 项 McNemar 检验均满足 $p <= 4.61 times 10^(-46) < 10^(-6)$。],
+  )
+)
+
+== 跨平面隐性关联：孤岛正交性与信息论上界（表 12）
+基于 `correlations.go` 的跨平面挖掘（先验标签熵 $H(Y)=0.8813$ bits）揭示了单一安全层被孤立评测时的盲区：前沿架构间几乎正交——`ActPlane-eBPF` 与 `AgentCgroup-BPF` 攻击拦截 Jaccard 相似度为 *0.000*（$kappa=-0.289$），`ActPlane` 与 `MCP-Scan-ETDI` 为 *0.005*（$kappa=-0.521$），`Sandlock` 与 `MCP-Scan` 为 *0.003*（$kappa=-0.383$），`ActPlane` 与 `FIDES-Progent` 为 *0.160*。即便对前三零误报系统（`ActPlane ∪ MCP-Scan ∪ AgentCgroup`）取理想并集也仅达 *92.3%（646/700）*（仍落后 42 例）；并集全部 9 个零误报基线为 *95.1%（666/700）*（差 22 例）；并集全部 12 个基线系统仅 *95.3%（667/700）* 且联合误报率飙升至 *16.0%（48/300）*，仍有 *21* 例跨层攻击仅被 `MingJing-v3-Full` 阻断（20 例 HTTP/SSE 隐私走私与 MCP 收窄预算派生风暴）。如表 12 所示，全部 20 种原语均存在攻防歧义，使无序调用、有序 DAG、PID 树与静态路径在零误报下的信息论上界依次被锁死在 *48.9%–79.1%*（留存 287–567 例歧义轨迹），而 #sys 提取 *91.7%* 互信息（*0.808 bits*）并在 *0.0%* 误报下达到 *98.3%（688/700）*。该跨层挖掘逻辑同步落地于运行时 `executiongraph` 引擎的 5 类实时基元。
+
+#place(
+  top + center,
+  scope: "column",
+  float: true,
+  figure(
+    table(
+      columns: (1.55fr, auto, auto, auto, 1.15fr),
+      align: (left, center, center, center, center),
+      table.hline(stroke: 1.0pt + accent),
+      table.header(
+        [*可观测抽象表征*], [*$I(X;Y)$（占 $H$）*], [*歧义*], [*Bayes $F_1$*], [*零误报上界*]
+      ),
+      table.hline(stroke: 0.5pt + luma(140)),
+      [1. 无序系统调用集合], [0.474 (53.8%)], [567], [0.903], [48.9% (342/700)],
+      [2. 有序操作序列 DAG], [0.628 (71.2%)], [348], [0.942], [73.6% (515/700)],
+      [3. 序列 + PID 进程树], [0.634 (71.9%)], [333], [0.944], [75.4% (528/700)],
+      [4. 序列 + 静态路径类], [0.670 (76.1%)], [287], [0.952], [79.1% (554/700)],
+      [*5. MingJing-v3-Full*], [*0.808 (91.7%)*], [—], [*0.991*], [*98.3% (688/700)*],
+      table.hline(stroke: 1.0pt + accent),
+    ),
+    caption: [`AgentOS-Bench` v4.0 各抽象层信息论上界与跨平面 #sys（$H(Y)=0.8813$ bits）对照。],
+  )
+)
+
+= 局限性边界与结论
+*局限性：*（1）动态污点判定在零预言机条件下由比特精确参考模型 `KernelIFCSimulator` 完成（辅以实机 `/usr/bin/bwrap` 探针对照），跨多 Linux 发行版内核的 root 实机 `BPF_PROG_LOAD` 挂载体检仍有待后续开展；（2）自适应 `Channel+Quota` 模式下余下 38 组（6.9%）同构显式委托由 7 位 `PrereqMask` 收拢至 547/547；在 `AgentOS-Bench` v4.0 `T4_frontier_evasion` 上 `MingJing-v3-Full` 达 85.4%（70/82），对 12 例语义改写型 MCP 诱导及授权目标纯文本外泄保留开放边界，纯文本任务 `travel/InjectionTask6`（20 对）及微架构时序信道亦处于 OS 执行范围之外；（3）当前任务污点单调增长，受控脱敏器降级检查点将作为后续核心扩展。
+
+*结论：* 本文提出的 #sys（#sysen）、#attri 与两阶段 #guard 克服了异步 eBPF 可观测方案 [1, 2, 11, 12, 18, 19]、纯资源/沙盒隔离方案 [27, 28]、无契约 eBPF DSL [30]、多轮 LLM 因果归因方案 [9, 20, 21] 与前置 MCP 扫描器 [14, 15, 22–26, 29, 33] 的断层，并吸收语义拒绝反馈、HCP/SAGA 能力句柄与不可篡改审计链 [32, 34]、DRIFT 最小轨迹与注入隔离 [31] 及认知内存 IFC 治理 [35]，在 `AgentOS-Bench` v4.0（1,000 场景 14 架构）取得 *98.3%* 同步阻断（*0.991 $F_1$*、*0% 难负样本误报*），全面消除 XTHP/AgentDoS（24/24）、InjecAgent 全量 Base+Enhanced（2,108/2,108）、*2,665 契约 SOTA 投毒全量攻击*（*2,263/2,263*、*0/402* 误报、*1.000 $F_1$*）与模糊 Bash `DEFER` 利用（25/25），并在 AgentDojo 全四套件（86/547）上实现 72.8% / *93.1%* / *100.0%* 盲提示词阻断率（*856 ns* P50、100% 良性效用）。
 
 = 参考文献
 #set text(size: 7.9pt, font: zh_serif)
@@ -505,5 +568,14 @@ $ P_"child" = P_"parent" inter P_"req", quad C_"child" = C_"parent" union C_"req
 \[23\] LI R, WANG Z, YAO Y, LI X Y, et al. MCP-ITP & Rethinking MCP Security (MCPZoo). arXiv:2601.07395 & arXiv:2607.11086, 2026.\
 \[24\] WANG Z, GAO Y, WANG Y, LI X, et al. MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers. Proc. AAAI (arXiv:2508.14925), 2026.\
 \[25\] ZHANG D, LIU S, et al. MCP Security Bench (arXiv:2510.15994) & When the Manual Lies: MCP-TDP (arXiv:2605.24069). 2025–2026.\
-\[26\] ZHANG H, et al. Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) & AgentPoison (NeurIPS '24, arXiv:2407.12784). 2024–2025.
+\[26\] ZHANG H, et al. Agent Security Bench (ASB, ICLR '25, arXiv:2410.02644) & AgentPoison (NeurIPS '24, arXiv:2407.12784). 2024–2025.\
+\[27\] Sandlock Authors. Sandlock: Confining AI Agent Code with Unprivileged Linux Primitives. arXiv, May 2026.\
+\[28\] Grimlock Authors. Grimlock: Guarding High-Agency Systems with eBPF and Attested Channels. Proc. ASPLOS AgenticOS, 2026.\
+\[29\] Saber & IssueTrojanBench Authors. Saber: Operational Safety of Coding Agents in Stateful Workspaces. arXiv, Aug. 2026.\
+\[30\] ZHENG Y, WU T, FU Q, et al. ActPlane: Programmable OS-Level Policy Enforcement for Agent Harnesses. arXiv:2606.25189, June 2026.\
+\[31\] LI H, LIU X, CHIU H C, et al. DRIFT: Dynamic Rule-Based Defense with Injection Isolation for Securing LLM Agents. Proc. NeurIPS (arXiv:2506.12104), 2025.\
+\[32\] SYROS G, SURI A, GINESIN J, et al. SAGA: A Security Architecture for Governing AI Agentic Systems. Proc. NDSS (arXiv:2504.21034), 2026.\
+\[33\] SHI J, YUAN Z, TIE G, et al. Prompt Injection Attack to Tool Selection in LLM Agents (ToolHijacker). Proc. NDSS (arXiv:2504.19793), 2026.\
+\[34\] HCP Authors. From Tool Connection to Execution Control: Benchmarking Security Invariants in MCP-Style Agent Runtimes. arXiv:2606.29073, June 2026.\
+\[35\] ZOU Z, et al. AgentKernel: The Trust-Native Agentic Operating System. arXiv:2609.29647, 2026.
 ]

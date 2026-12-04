@@ -6,12 +6,9 @@ import type {
   ExecutionGraphFilterState,
   ExecutionGraphResponse,
 } from "../../types/executionGraph";
+import type { BrowserGraphSnapshot, GraphState } from "./useExecutionGraph";
 
-export type GraphState = ExecutionGraphResponse & {
-  nodes: any[];
-  edges: any[];
-};
-export type BrowserGraphSnapshot = { recordedAt: string; graph: GraphState };
+export type { BrowserGraphSnapshot, GraphState };
 type EventRecordingStatusPayload = {
   active: boolean;
   stopping: boolean;

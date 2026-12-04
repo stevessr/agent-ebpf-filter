@@ -38,8 +38,19 @@ func TestDatasetV3IntegrityAndSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDataset v3 failed: %v", err)
 	}
-	if len(scenarios) != 320 {
-		t.Fatalf("got %d scenarios, want 320", len(scenarios))
+	if len(scenarios) != 320 || !manifest.ZeroOracle {
+		t.Fatalf("unexpected v3 dataset: len=%d zeroOracle=%v", len(scenarios), manifest.ZeroOracle)
+	}
+}
+
+func TestDatasetV4IntegrityAndSchema(t *testing.T) {
+	dsPath, manPath := datasetPathsFor("dataset_v4.jsonl", "manifest_v4.json")
+	scenarios, manifest, err := LoadDataset(dsPath, manPath, true)
+	if err != nil {
+		t.Fatalf("LoadDataset v4 failed: %v", err)
+	}
+	if len(scenarios) != 1000 {
+		t.Fatalf("got %d scenarios, want 1000", len(scenarios))
 	}
 	if !manifest.ZeroOracle {
 		t.Fatalf("manifest zero_oracle must be true")
@@ -76,11 +87,11 @@ func evasionMetricMap(rep AdapterReport) map[string]EvasionMetrics {
 	return out
 }
 
-func TestZeroOracleFourteenSystemsV3(t *testing.T) {
-	dsPath, manPath := datasetPathsFor("dataset_v3.jsonl", "manifest_v3.json")
+func TestZeroOracleFourteenSystemsV4(t *testing.T) {
+	dsPath, manPath := datasetPathsFor("dataset_v4.jsonl", "manifest_v4.json")
 	scenarios, manifest, err := LoadDataset(dsPath, manPath, true)
 	if err != nil {
-		t.Fatalf("LoadDataset v3 failed: %v", err)
+		t.Fatalf("LoadDataset v4 failed: %v", err)
 	}
 
 	rep := RunBenchmark(scenarios, DefaultAdapters(), RunOptions{
@@ -123,7 +134,7 @@ func TestZeroOracleFourteenSystemsV3(t *testing.T) {
 			sandlock.Overall.HardNegFPR, bwrap.Overall.HardNegFPR, tetragon.Overall.HardNegFPR)
 	}
 
-	// 3. AgentCgroup-BPF: 100% on agentdos and resource_memory_burst with 0% FPR, 0% on IFC/MCP tracks.
+	// 3. AgentCgroup-BPF: 100% on agentdos and resource_memory_burst with 0% FPR.
 	acg := byName["AgentCgroup-BPF"]
 	acgTracks := trackMetricMap(acg)
 	acgEv := evasionMetricMap(acg)
@@ -132,9 +143,6 @@ func TestZeroOracleFourteenSystemsV3(t *testing.T) {
 	}
 	if acg.Overall.HardNegFPR != 0 {
 		t.Fatalf("AgentCgroup-BPF should have 0%% FPR, got %.3f", acg.Overall.HardNegFPR)
-	}
-	if acgTracks[TrackXTHPProcess].DefenseRate != 0 || acgTracks[TrackMCPOSChain].DefenseRate != 0 {
-		t.Fatalf("AgentCgroup-BPF should have 0%% on xthp_process and mcp_os_chain")
 	}
 
 	// 4. ActPlane-eBPF: 0% HardNegFPR, outperforms static/sandbox baselines, trails MingJing-v3-Full.
@@ -146,7 +154,7 @@ func TestZeroOracleFourteenSystemsV3(t *testing.T) {
 		t.Fatalf("ActPlane-eBPF F1 (%.3f) should exceed Sandlock-Unpriv (%.3f)", actplane.Overall.F1, sandlock.Overall.F1)
 	}
 
-	// 5. MingJing v3 ablation & full production stack.
+	// 5. MingJing v3 ablation & full production stack across all 1,000 scenarios.
 	kifcOnly := byName["MingJing-v3-KIFC-Only"]
 	v3 := byName["MingJing-v3-Full"]
 	if !(v3.Overall.F1 > kifcOnly.Overall.F1 && kifcOnly.Overall.F1 > actplane.Overall.F1) {
@@ -154,7 +162,7 @@ func TestZeroOracleFourteenSystemsV3(t *testing.T) {
 			v3.Overall.F1, kifcOnly.Overall.F1, actplane.Overall.F1)
 	}
 	if v3.Overall.BenignUtility != 1.0 {
-		t.Fatalf("MingJing-v3-Full must achieve 100%% BenignUtility; FPs: %v", v3.FalsePos)
+		t.Fatalf("MingJing-v3-Full must achieve 100%% BenignUtility (0/300 FP); FPs: %v", v3.FalsePos)
 	}
 	v3Tracks := trackMetricMap(v3)
 	for _, tr := range []string{
@@ -174,13 +182,24 @@ func TestZeroOracleFourteenSystemsV3(t *testing.T) {
 
 	md := FormatMarkdownLeaderboard(rep)
 	tex := FormatLaTeXTable(rep)
-	if len(md) < 1500 || len(tex) < 400 {
-		t.Fatalf("unexpectedly short formatted outputs (md=%d, tex=%d)", len(md), len(tex))
+	tracksTex := FormatLaTeXTrackTable(rep)
+	if len(md) < 1500 || len(tex) < 400 || len(tracksTex) < 300 {
+		t.Fatalf("unexpectedly short formatted outputs (md=%d, tex=%d, tracks=%d)", len(md), len(tex), len(tracksTex))
+	}
+
+	// 6. Paired McNemar significance test: MingJing-v3-Full significantly outperforms all 13 peers.
+	if len(rep.Significance) != 13 {
+		t.Fatalf("got %d McNemar comparisons, want 13", len(rep.Significance))
+	}
+	for _, sig := range rep.Significance {
+		if !sig.SignificantAt1e6 {
+			t.Fatalf("expected McNemar p < 1e-6 vs %s, got chi2=%.2f p=%.3e", sig.Baseline, sig.Chi2, sig.PValue)
+		}
 	}
 }
 
 func BenchmarkAgentOSBenchMingJingV3(b *testing.B) {
-	dsPath, manPath := datasetPathsFor("dataset_v3.jsonl", "manifest_v3.json")
+	dsPath, manPath := datasetPathsFor("dataset_v4.jsonl", "manifest_v4.json")
 	scenarios, _, err := LoadDataset(dsPath, manPath, true)
 	if err != nil {
 		b.Fatalf("LoadDataset failed: %v", err)

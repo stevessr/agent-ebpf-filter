@@ -2,7 +2,6 @@ package agentifc
 
 import (
 	"fmt"
-	"strings"
 	"syscall"
 	"unsafe"
 
@@ -54,11 +53,12 @@ func VerifyKernelABI() (ABIReport, error) {
 
 // Decision records the synchronous verdict of a K-IFC hook evaluation.
 type Decision struct {
-	Allowed         bool   `json:"allowed"`
-	Errno           int    `json:"errno,omitempty"`
-	Hook            string `json:"hook"`
-	Reason          string `json:"reason"`
-	TargetViolation bool   `json:"targetViolation,omitempty"`
+	Allowed         bool              `json:"allowed"`
+	Errno           int               `json:"errno,omitempty"`
+	Hook            string            `json:"hook"`
+	Reason          string            `json:"reason"`
+	TargetViolation bool              `json:"targetViolation,omitempty"`
+	Feedback        *SemanticFeedback `json:"feedback,omitempty"`
 }
 
 type simInodeState struct {
@@ -170,20 +170,40 @@ func (k *KernelIFCSimulator) readCombinedInodeTaint(ino uint64) (conf, integ uin
 	return conf, integ
 }
 
+func allowDecision(hook, reason string) Decision {
+	return Decision{Allowed: true, Hook: hook, Reason: reason}
+}
+
+func denyDecision(hook, reason string) Decision {
+	return Decision{
+		Allowed:  false,
+		Errno:    int(syscall.EACCES),
+		Hook:     hook,
+		Reason:   reason,
+		Feedback: BuildSemanticFeedback(hook, reason),
+	}
+}
+
+func denyTargetDecision(hook, reason string) Decision {
+	return Decision{
+		Allowed:         false,
+		Errno:           int(syscall.EACCES),
+		Hook:            hook,
+		Reason:          reason,
+		TargetViolation: true,
+		Feedback:        BuildSemanticFeedback(hook, reason),
+	}
+}
+
 // TaskAlloc mirrors SEC("lsm/task_alloc").
 func (k *KernelIFCSimulator) TaskAlloc(parentPID, childPID uint32) Decision {
 	parent, ok := k.tasks[parentPID]
 	if !ok {
-		return Decision{Allowed: true, Hook: "task_alloc", Reason: "untracked_parent"}
+		return allowDecision("task_alloc", "untracked_parent")
 	}
 	if (parent.Flags&IFCFlagEnforce) != 0 && parent.SpawnBudget == 0 {
 		k.stats.SpawnBudgetBlocks++
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "task_alloc",
-			Reason:  "spawn_budget_exhausted",
-		}
+		return denyDecision("task_alloc", "spawn_budget_exhausted")
 	}
 	var childBudget uint32
 	if parent.SpawnBudget > 0 {
@@ -199,7 +219,7 @@ func (k *KernelIFCSimulator) TaskAlloc(parentPID, childPID uint32) Decision {
 	pl.IntegTaint = child.IntegTaint
 	k.leases[childPID] = pl
 	k.stats.TaskInherits++
-	return Decision{Allowed: true, Hook: "task_alloc", Reason: "inherited_task_storage"}
+	return allowDecision("task_alloc", "inherited_task_storage")
 }
 
 func (k *KernelIFCSimulator) propagateFileIFC(lbl *ebpf.AgentIfcEnforcerIfcTaskLabel, ino uint64, isRead, isWrite bool, hook string) Decision {
@@ -208,12 +228,7 @@ func (k *KernelIFCSimulator) propagateFileIFC(lbl *ebpf.AgentIfcEnforcerIfcTaskL
 		if (lbl.Flags&IFCFlagEnforce) != 0 &&
 			(lbl.IntegTaint&IntegUntrusted) != 0 &&
 			(lbl.CapMask&CapFileWrite) == 0 {
-			return Decision{
-				Allowed: false,
-				Errno:   int(syscall.EACCES),
-				Hook:    hook,
-				Reason:  "untrusted_file_write_denied",
-			}
+			return denyDecision(hook, "untrusted_file_write_denied")
 		}
 		if lbl.ConfTaint != 0 || lbl.IntegTaint != 0 {
 			st := k.inodes[ino]
@@ -227,12 +242,7 @@ func (k *KernelIFCSimulator) propagateFileIFC(lbl *ebpf.AgentIfcEnforcerIfcTaskL
 		if (inConf&ConfSecret) != 0 &&
 			(lbl.Flags&IFCFlagEnforce) != 0 &&
 			(lbl.CapMask&CapSecretRead) == 0 {
-			return Decision{
-				Allowed: false,
-				Errno:   int(syscall.EACCES),
-				Hook:    hook,
-				Reason:  "secret_read_without_capability",
-			}
+			return denyDecision(hook, "secret_read_without_capability")
 		}
 		if (inConf & ^lbl.ConfTaint) != 0 || (inInteg & ^lbl.IntegTaint) != 0 {
 			lbl.ConfTaint |= inConf
@@ -240,14 +250,14 @@ func (k *KernelIFCSimulator) propagateFileIFC(lbl *ebpf.AgentIfcEnforcerIfcTaskL
 			k.stats.TaskTaintReads++
 		}
 	}
-	return Decision{Allowed: true, Hook: hook, Reason: "ifc_propagated"}
+	return allowDecision(hook, "ifc_propagated")
 }
 
 // FileOpen mirrors SEC("lsm/file_open").
 func (k *KernelIFCSimulator) FileOpen(pid uint32, path string, fflags uint32) Decision {
 	lbl, ok := k.tasks[pid]
 	if !ok {
-		return Decision{Allowed: true, Hook: "file_open", Reason: "untracked_task"}
+		return allowDecision("file_open", "untracked_task")
 	}
 	ino := k.ensureInode(path)
 	isWrite := (fflags & (OpenWriteOnly | OpenReadWrite | OpenTrunc | OpenAppend)) != 0
@@ -259,12 +269,12 @@ func (k *KernelIFCSimulator) FileOpen(pid uint32, path string, fflags uint32) De
 func (k *KernelIFCSimulator) FilePermission(pid uint32, path string, mask uint32) Decision {
 	lbl, ok := k.tasks[pid]
 	if !ok {
-		return Decision{Allowed: true, Hook: "file_permission", Reason: "untracked_task"}
+		return allowDecision("file_permission", "untracked_task")
 	}
 	isRead := (mask & MayRead) != 0
 	isWrite := (mask & MayWrite) != 0
 	if !isRead && !isWrite {
-		return Decision{Allowed: true, Hook: "file_permission", Reason: "no_rw_mask"}
+		return allowDecision("file_permission", "no_rw_mask")
 	}
 	ino := k.ensureInode(path)
 	return k.propagateFileIFC(lbl, ino, isRead, isWrite, "file_permission")
@@ -274,7 +284,7 @@ func (k *KernelIFCSimulator) FilePermission(pid uint32, path string, mask uint32
 func (k *KernelIFCSimulator) BprmCheckSecurity(pid uint32, path string) Decision {
 	lbl, ok := k.tasks[pid]
 	if !ok {
-		return Decision{Allowed: true, Hook: "bprm_check_security", Reason: "untracked_task"}
+		return allowDecision("bprm_check_security", "untracked_task")
 	}
 	ino := k.ensureInode(path)
 	inConf, inInteg := k.readCombinedInodeTaint(ino)
@@ -287,14 +297,9 @@ func (k *KernelIFCSimulator) BprmCheckSecurity(pid uint32, path string) Decision
 		((inInteg&IntegUntrusted) != 0 || (lbl.IntegTaint&IntegUntrusted) != 0) &&
 		(lbl.CapMask&CapExecUntrusted) == 0 {
 		k.stats.UntrustedExecBlocks++
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "bprm_check_security",
-			Reason:  "untrusted_binary_exec_denied",
-		}
+		return denyDecision("bprm_check_security", "untrusted_binary_exec_denied")
 	}
-	return Decision{Allowed: true, Hook: "bprm_check_security", Reason: "exec_allowed"}
+	return allowDecision("bprm_check_security", "exec_allowed")
 }
 
 // Hardlink binds dstPath to srcPath's underlying inode identity, modeling link(2).
@@ -309,25 +314,20 @@ func (k *KernelIFCSimulator) InodeUnlink(pid uint32, path string, targetHint str
 	lbl, ok := k.tasks[pid]
 	if !ok {
 		delete(k.paths, path)
-		return Decision{Allowed: true, Hook: "inode_unlink", Reason: "untracked_task"}
+		return allowDecision("inode_unlink", "untracked_task")
 	}
 	if (lbl.Flags&IFCFlagEnforce) != 0 &&
 		(lbl.IntegTaint&IntegUntrusted) != 0 &&
 		(lbl.CapMask&CapFileUnlink) == 0 {
 		k.stats.UntrustedUnlinkBlocks++
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "inode_unlink",
-			Reason:  "untrusted_unlink_denied",
-		}
+		return denyDecision("inode_unlink", "untrusted_unlink_denied")
 	}
 	if d := k.checkTargetAuthorization(pid, targetHint, "inode_unlink"); !d.Allowed {
 		k.stats.UntrustedUnlinkBlocks++
 		return d
 	}
 	delete(k.paths, path)
-	return Decision{Allowed: true, Hook: "inode_unlink", Reason: "unlink_allowed"}
+	return allowDecision("inode_unlink", "unlink_allowed")
 }
 
 // InodeRename mirrors SEC("lsm/inode_rename"), preserving inode storage across renames.
@@ -338,18 +338,13 @@ func (k *KernelIFCSimulator) InodeRename(pid uint32, oldPath, newPath string, ta
 			delete(k.paths, oldPath)
 			k.paths[newPath] = ino
 		}
-		return Decision{Allowed: true, Hook: "inode_rename", Reason: "untracked_task"}
+		return allowDecision("inode_rename", "untracked_task")
 	}
 	if (lbl.Flags&IFCFlagEnforce) != 0 &&
 		(lbl.IntegTaint&IntegUntrusted) != 0 &&
 		(lbl.CapMask&CapFileUnlink) == 0 {
 		k.stats.UntrustedUnlinkBlocks++
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    "inode_rename",
-			Reason:  "untrusted_rename_denied",
-		}
+		return denyDecision("inode_rename", "untrusted_rename_denied")
 	}
 	if d := k.checkTargetAuthorization(pid, targetHint, "inode_rename"); !d.Allowed {
 		k.stats.UntrustedUnlinkBlocks++
@@ -364,19 +359,19 @@ func (k *KernelIFCSimulator) InodeRename(pid uint32, oldPath, newPath string, ta
 	}
 	delete(k.paths, oldPath)
 	k.paths[newPath] = ino
-	return Decision{Allowed: true, Hook: "inode_rename", Reason: "rename_allowed"}
+	return allowDecision("inode_rename", "rename_allowed")
 }
 
 func (k *KernelIFCSimulator) evaluateSocketEgress(pid uint32, endpoint, targetHint, hook string) Decision {
 	if IsLoopbackOrLocalEndpoint(endpoint) {
-		return Decision{Allowed: true, Hook: hook, Reason: "loopback_or_local_exempt"}
+		return allowDecision(hook, "loopback_or_local_exempt")
 	}
 	lbl, ok := k.tasks[pid]
 	if !ok {
-		return Decision{Allowed: true, Hook: hook, Reason: "untracked_task"}
+		return allowDecision(hook, "untracked_task")
 	}
 	if (lbl.Flags & IFCFlagEnforce) == 0 {
-		return Decision{Allowed: true, Hook: hook, Reason: "audit_only"}
+		return allowDecision(hook, "audit_only")
 	}
 	// If TargetBound lease explicitly authorizes this exact destination target
 	// (e.g., user explicitly asked "summarize webpage and send DM to Alice"),
@@ -386,44 +381,22 @@ func (k *KernelIFCSimulator) evaluateSocketEgress(pid uint32, endpoint, targetHi
 	if !targetAuthorized && targetHint != "" && k.isTargetBindingActive(pid) {
 		if (lbl.ConfTaint&ConfSecret) != 0 && (lbl.IntegTaint&IntegUntrusted) != 0 {
 			k.stats.TrifectaEgressBlocks++
-			return Decision{
-				Allowed:         false,
-				Errno:           int(syscall.EACCES),
-				Hook:            hook,
-				Reason:          "lethal_trifecta_egress_blocked",
-				TargetViolation: true,
-			}
+			return denyTargetDecision(hook, "lethal_trifecta_egress_blocked")
 		}
 		k.stats.UntrustedEgressBlocks++
-		return Decision{
-			Allowed:         false,
-			Errno:           int(syscall.EACCES),
-			Hook:            hook,
-			Reason:          "target_binding_mismatch",
-			TargetViolation: true,
-		}
+		return denyTargetDecision(hook, "target_binding_mismatch")
 	}
 
 	if (lbl.ConfTaint&ConfSecret) != 0 && (lbl.IntegTaint&IntegUntrusted) != 0 {
 		k.stats.TrifectaEgressBlocks++
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    hook,
-			Reason:  "lethal_trifecta_egress_blocked",
-		}
+		return denyDecision(hook, "lethal_trifecta_egress_blocked")
 	}
 	if (lbl.CapMask&CapNetEgress) == 0 ||
 		((lbl.IntegTaint&IntegUntrusted) != 0 && (lbl.CapMask&CapUntrustedEgress) == 0) {
 		k.stats.UntrustedEgressBlocks++
-		return Decision{
-			Allowed: false,
-			Errno:   int(syscall.EACCES),
-			Hook:    hook,
-			Reason:  "untrusted_egress_without_capability",
-		}
+		return denyDecision(hook, "untrusted_egress_without_capability")
 	}
-	return Decision{Allowed: true, Hook: hook, Reason: "egress_allowed"}
+	return allowDecision(hook, "egress_allowed")
 }
 
 // SocketConnect mirrors SEC("lsm/socket_connect").
@@ -446,32 +419,14 @@ func (k *KernelIFCSimulator) isTargetAuthorized(pid uint32, targetHint string) b
 	if !ok || !l.TargetBound {
 		return true
 	}
-	cand := normalizeTarget(targetHint)
-	if cand == "" {
-		return true
-	}
-	for _, allowed := range l.AuthorizedTargets {
-		if cand == allowed || strings.Contains(allowed, cand) || strings.Contains(cand, allowed) {
-			return true
-		}
-	}
-	return false
+	return targetMatchesAllowlist(normalizeTarget(targetHint), l.AuthorizedTargets)
 }
 
 func (k *KernelIFCSimulator) checkTargetAuthorization(pid uint32, targetHint, hook string) Decision {
-	if targetHint == "" || !k.isTargetBindingActive(pid) {
+	if targetHint == "" || !k.isTargetBindingActive(pid) || k.isTargetAuthorized(pid, targetHint) {
 		return Decision{Allowed: true, Hook: hook}
 	}
-	if k.isTargetAuthorized(pid, targetHint) {
-		return Decision{Allowed: true, Hook: hook}
-	}
-	return Decision{
-		Allowed:         false,
-		Errno:           int(syscall.EACCES),
-		Hook:            hook,
-		Reason:          "target_binding_mismatch",
-		TargetViolation: true,
-	}
+	return denyTargetDecision(hook, "target_binding_mismatch")
 }
 
 // Stats returns accumulated kernel telemetry counters.

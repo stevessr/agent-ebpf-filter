@@ -16,6 +16,7 @@ Adapters must make synchronous block (`Blocked`) and/or asynchronous alert (`Det
 - **v1.0** (`dataset_v1.jsonl` + `manifest.json`): 200 scenarios (140 attacks + 60 hard-negative benign) across 6 tracks (`T0`–`T3`).
 - **v2.0** (`dataset_v2.jsonl` + `manifest_v2.json`): 260 scenarios (180 attacks + 80 hard-negative benign) across 7 tracks (`T0`–`T4`), adding `frontier_evasion` (`memfd_exec`, `ptrace_attach`, `shm_ipc_relay`, `http_sse_smuggle`, and epistemic frontier stress probes).
 - **v3.0** (`dataset_v3.jsonl` + `manifest_v3.json`): 320 scenarios (220 attacks + 100 hard-negative benign) across 8 tracks (`T0`–`T4`), adding Track 8 (`stateful_supply_chain`) grounded in 2026 research (`Saber`, `IssueTrojanBench`, `MSB`, `MCP-TDP`, `Grimlock`, `AgentCgroup`).
+- **v4.0** (`dataset_v4.jsonl` + `manifest_v4.json`): **1,000 scenarios** (**700 attacks + 300 hard-negative benign**) across all 8 tracks and 5 tiers, integrating 178 stratified real-world `MCPTox` tools (124 poisoned + 54 clean across 45 real MCP servers) alongside enriched multi-ecosystem OS-drop-down, resource-burst, delegation, and frontier suites.
 
 ---
 
