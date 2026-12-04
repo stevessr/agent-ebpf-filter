@@ -81,7 +81,7 @@ jobs:
           echo "::add-mask::$AGENT_API_KEY"
           mkdir -p "$RUNNER_TEMP/provenance-home"
           sudo env AGENT_BACKEND_PORT=8080 AGENT_API_KEY="$AGENT_API_KEY" AGENT_REAL_HOME="$RUNNER_TEMP/provenance-home" \
-            AGENT_RUNTIME_TLS_CAPTURE_ENABLED=false AGENT_RUNTIME_POLICY_MANAGEMENT_ENABLED=false AGENT_RUNTIME_LOG_PERSISTENCE_ENABLED=false \
+            AGENT_RUNTIME_TLS_CAPTURE_ENABLED=false AGENT_RUNTIME_POLICY_MANAGEMENT_ENABLED=false AGENT_RUNTIME_LOG_PERSISTENCE_ENABLED=false AGENT_RUNTIME_DISABLED_EVENT_TYPES= \
             "$RUNNER_TEMP/provenance-backend" > "$RUNNER_TEMP/provenance-backend.log" 2>&1 &
           backend_pid=$!
           trap 'sudo kill "$backend_pid" 2>/dev/null || true' EXIT
