@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -137,4 +139,27 @@ func BenchmarkIsSecretLikePath(b *testing.B) {
 		isSecretLikePath(paths[i&3])
 		i++
 	}
+}
+
+func BenchmarkResolveAncestorLiveProcfs(b *testing.B) {
+	if runtime.GOOS != "linux" {
+		b.Skip("procfs benchmark requires linux")
+	}
+	pid := uint32(os.Getpid())
+	ppid := uint32(os.Getppid())
+	emptyStore := NewProcessContextStore()
+
+	b.Run("uncached", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			resolveAncestorAgentContext(pid, ppid, emptyStore, readProcParentPID)
+		}
+	})
+
+	b.Run("cached", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			resolveAncestorAgentContext(pid, ppid, emptyStore, procParentPID)
+		}
+	})
 }

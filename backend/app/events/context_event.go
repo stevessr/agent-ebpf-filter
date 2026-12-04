@@ -321,9 +321,19 @@ func EnrichEventContext(event *pb.Event) *pb.Event {
 		return event
 	}
 
+	if event.Type == "process_fork" {
+		if child := platform.ParseUintField(event.ExtraInfo, "child_pid"); child > 1 {
+			procParents.Invalidate(child)
+		}
+	}
+
 	if event.Type == "process_exec" {
-		if oldPID := platform.ParseUintField(event.ExtraInfo, "old_pid"); oldPID > 0 && oldPID != event.Pid {
-			Deps.ProcessContexts.Move(oldPID, event.Pid)
+		if oldPID := platform.ParseUintField(event.ExtraInfo, "old_pid"); oldPID > 0 {
+			if oldPID != event.Pid {
+				Deps.ProcessContexts.Move(oldPID, event.Pid)
+			}
+			procParents.Invalidate(oldPID)
+			procParents.Invalidate(event.Pid)
 		}
 	}
 
@@ -375,6 +385,7 @@ func EnrichEventContext(event *pb.Event) *pb.Event {
 
 	if event.Type == "process_exit" || event.Type == "exit" {
 		Deps.ProcessContexts.Delete(event.Pid)
+		procParents.Invalidate(event.Pid)
 	}
 	return event
 }

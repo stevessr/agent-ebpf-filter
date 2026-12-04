@@ -2,7 +2,7 @@ package events
 
 import (
 	"bytes"
-	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -13,30 +13,80 @@ import (
 
 const maxAgentAncestorHops = 12
 
-// procParentPID reads just the parent PID from /proc/<pid>/stat. The comm
-// field is parenthesized and may contain spaces or ')', so splitting the
-// entire stat record on whitespace would read the wrong field.
+// procParentPID returns the live parent PID for pid via the short-TTL procfs cache.
 func procParentPID(pid uint32) (uint32, bool) {
+	return procParents.Lookup(pid)
+}
+
+// readProcParentPID reads just the parent PID from /proc/<pid>/stat without
+// allocating via fmt.Sprintf, os.ReadFile, or strings.Fields.
+func readProcParentPID(pid uint32) (uint32, bool) {
 	if pid <= 1 {
 		return 0, false
 	}
-	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	var pathBuf [32]byte
+	p := append(pathBuf[:0], "/proc/"...)
+	p = strconv.AppendUint(p, uint64(pid), 10)
+	p = append(p, "/stat"...)
+	f, err := os.Open(string(p))
 	if err != nil {
 		return 0, false
 	}
+	var buf [512]byte
+	n, _ := f.Read(buf[:])
+	f.Close()
+	if n <= 0 {
+		return 0, false
+	}
+	return parseProcStatPPID(buf[:n], pid)
+}
+
+// parseProcStatPPID extracts the parent PID from a /proc/<pid>/stat record.
+// The comm field is parenthesized and may contain spaces or ')', so we anchor
+// after the final ')' and parse "<state> <ppid>".
+func parseProcStatPPID(raw []byte, pid uint32) (uint32, bool) {
 	end := bytes.LastIndexByte(raw, ')')
 	if end < 0 {
 		return 0, false
 	}
-	fields := strings.Fields(string(raw[end+1:]))
-	if len(fields) < 2 {
+	rest := raw[end+1:]
+	i := 0
+	for i < len(rest) && isProcStatSpace(rest[i]) {
+		i++
+	}
+	// Skip state token.
+	stateStart := i
+	for i < len(rest) && !isProcStatSpace(rest[i]) {
+		i++
+	}
+	if i == stateStart {
 		return 0, false
 	}
-	parent, err := strconv.ParseUint(fields[1], 10, 32)
-	if err != nil || parent < 1 || uint32(parent) == pid {
+	for i < len(rest) && isProcStatSpace(rest[i]) {
+		i++
+	}
+	// Parse decimal ppid field.
+	digitStart := i
+	var parent uint64
+	for i < len(rest) && !isProcStatSpace(rest[i]) {
+		c := rest[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		parent = parent*10 + uint64(c-'0')
+		if parent > math.MaxUint32 {
+			return 0, false
+		}
+		i++
+	}
+	if i == digitStart || parent < 1 || uint32(parent) == pid {
 		return 0, false
 	}
 	return uint32(parent), true
+}
+
+func isProcStatSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\v' || b == '\f'
 }
 
 // resolveAncestorAgentContext follows a bounded, cycle-safe live ancestry
